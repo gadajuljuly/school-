@@ -135,3 +135,36 @@ test("scan: ביטול with pages asks first", async ({ page }) => {
   await expect(page.locator("#scanOverlay")).toBeHidden();
   expect(await page.evaluate(() => window.__backend.uploads)).toEqual([]);
 });
+
+test("scan: the page is found by itself - cropped without touching it, the editor's corners on its corners", async ({ page }) => {
+  await openWithSharedProject(page, { phone: ME, sheet: { id: "p1", name: "בניין A", members: [ME], tasks: [] } });
+  await page.locator("#libraryBtn").click();
+  await page.locator("#toolboxBtn").click();
+  await page.locator("#toolboxScan").click();
+  // from the gallery (no editor): only the sheet is kept, the table's gone
+  await page.locator("#scanGalleryInput").setInputFiles({ name: "p1.jpg", mimeType: "image/jpeg", buffer: await sheetOnTable(page) });
+  await expect(page.locator(".scan-page")).toHaveCount(1);
+  const first = await page.locator(".scan-page canvas").first().evaluate((c) => {
+    const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 60) dark++;
+    return { ratio: c.width / c.height, darkShare: dark / (c.width * c.height) };
+  });
+  expect(first.ratio).toBeGreaterThan(0.6); expect(first.ratio).toBeLessThan(0.73); // the 400x600 sheet
+  expect(first.darkShare).toBeLessThan(0.2);
+  // from the camera: the editor opens with its corners on the sheet's
+  await page.locator("#scanCameraInput").setInputFiles({ name: "p2.jpg", mimeType: "image/jpeg", buffer: await sheetOnTable(page) });
+  await expect(page.locator("#scanEditor")).toBeVisible();
+  const box = await page.locator("#scanEditorCanvas").boundingBox();
+  const targets = [[100, 150], [500, 150], [500, 750], [100, 750]];
+  for (let i = 0; i < 4; i++) {
+    const h = await page.locator(".scan-handle").nth(i).boundingBox();
+    expect(Math.abs(h.x + h.width / 2 - (box.x + targets[i][0] / 600 * box.width))).toBeLessThan(box.width * 0.03);
+    expect(Math.abs(h.y + h.height / 2 - (box.y + targets[i][1] / 900 * box.height))).toBeLessThan(box.height * 0.03);
+  }
+  // a page that fills the photo: nothing to cut, the whole photo
+  await page.locator("#scanEditDoneBtn").click();
+  await page.locator("#scanGalleryInput").setInputFiles({ name: "p3.jpg", mimeType: "image/jpeg", buffer: await pagePhoto(page, 600, 800) });
+  await expect(page.locator(".scan-page")).toHaveCount(3);
+  const third = await page.locator(".scan-page canvas").nth(2).evaluate((c) => c.width / c.height);
+  expect(third).toBeGreaterThan(0.7); expect(third).toBeLessThan(0.8); // 600x800 kept whole
+});

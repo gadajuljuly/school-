@@ -106,7 +106,91 @@
   // clockwise from top-left; null = the whole photo), rotation, filter
   // (doc / color / gray / vivid), brightness (-60..60) } ----
   function scanNewPage(canvas) {
-    return { canvas: canvas, quad: null, rotation: 0, filter: scanDocMode.checked ? "doc" : "color", brightness: 0, out: null };
+    var quad = null;
+    try { quad = scanDetectQuad(canvas); } catch (e) { quad = null; }
+    return { canvas: canvas, quad: quad, rotation: 0, filter: scanDocMode.checked ? "doc" : "color", brightness: 0, out: null };
+  }
+
+  // The page in the photo, found by itself (its 4 corners, as a quad - or
+  // null: none found, the whole photo): the paper is the big bright patch.
+  // On a small copy: grey, split bright / dark at the photo's own threshold
+  // (Otsu), the largest bright patch (connected), its 4 outermost corners.
+  // Whatever it finds, the corners can still be dragged in the editor.
+  function scanDetectQuad(canvas) {
+    var k = Math.min(1, 360 / Math.max(canvas.width, canvas.height));
+    var W = Math.max(8, Math.round(canvas.width * k)), H = Math.max(8, Math.round(canvas.height * k));
+    var c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    var g = c.getContext("2d");
+    g.drawImage(canvas, 0, 0, W, H);
+    var px = g.getImageData(0, 0, W, H).data;
+    var N = W * H, gray = new Uint8Array(N), hist = new Array(256).fill(0), i;
+    for (i = 0; i < N; i++) {
+      var v = (px[i * 4] * 299 + px[i * 4 + 1] * 587 + px[i * 4 + 2] * 114) / 1000 | 0;
+      gray[i] = v;
+      hist[v]++;
+    }
+    // Otsu: the threshold that best splits the two
+    var sum = 0, t;
+    for (t = 0; t < 256; t++) sum += t * hist[t];
+    var sumB = 0, wB = 0, best = 0, thr = 128;
+    for (t = 0; t < 256; t++) {
+      wB += hist[t];
+      if (!wB) continue;
+      var wF = N - wB;
+      if (!wF) break;
+      sumB += t * hist[t];
+      var mB = sumB / wB, mF = (sum - sumB) / wF;
+      var between = wB * wF * (mB - mF) * (mB - mF);
+      if (between > best) { best = between; thr = t; }
+    }
+    // the two too alike (no paper on a different background): nothing to find
+    var mLo = 0, nLo = 0, mHi = 0, nHi = 0;
+    for (i = 0; i < N; i++) { if (gray[i] > thr) { mHi += gray[i]; nHi++; } else { mLo += gray[i]; nLo++; } }
+    if (!nLo || !nHi || (mHi / nHi) - (mLo / nLo) < 40) return null;
+    // the largest bright patch (4-connected)
+    var label = new Int32Array(N), stack = new Int32Array(N), bestLabel = 0, bestArea = 0, cur = 0;
+    for (i = 0; i < N; i++) {
+      if (label[i] || gray[i] <= thr) continue;
+      cur++;
+      var top = 0, area = 0;
+      stack[top++] = i; label[i] = cur;
+      while (top) {
+        var q = stack[--top];
+        area++;
+        var x = q % W, y = (q / W) | 0;
+        if (x > 0 && !label[q - 1] && gray[q - 1] > thr) { label[q - 1] = cur; stack[top++] = q - 1; }
+        if (x < W - 1 && !label[q + 1] && gray[q + 1] > thr) { label[q + 1] = cur; stack[top++] = q + 1; }
+        if (y > 0 && !label[q - W] && gray[q - W] > thr) { label[q - W] = cur; stack[top++] = q - W; }
+        if (y < H - 1 && !label[q + W] && gray[q + W] > thr) { label[q + W] = cur; stack[top++] = q + W; }
+      }
+      if (area > bestArea) { bestArea = area; bestLabel = cur; }
+    }
+    if (bestArea < N * 0.12) return null;
+    // its corners: the outermost points along the two diagonals
+    var tl = null, tr = null, br = null, bl = null, sMin = Infinity, sMax = -Infinity, dMin = Infinity, dMax = -Infinity;
+    for (i = 0; i < N; i++) {
+      if (label[i] !== bestLabel) continue;
+      var px2 = i % W, py2 = (i / W) | 0, s = px2 + py2, d = px2 - py2;
+      if (s < sMin) { sMin = s; tl = [px2, py2]; }
+      if (s > sMax) { sMax = s; br = [px2, py2]; }
+      if (d > dMax) { dMax = d; tr = [px2, py2]; }
+      if (d < dMin) { dMin = d; bl = [px2, py2]; }
+    }
+    var quad = [tl, tr, br, bl].map(function (p) {
+      return { x: Math.min(1, Math.max(0, (p[0] + 0.5) / W)), y: Math.min(1, Math.max(0, (p[1] + 0.5) / H)) };
+    });
+    // a sane page: big enough, its corners in their order (convex), not the whole photo anyway
+    var qa = 0;
+    for (i = 0; i < 4; i++) { var a = quad[i], b = quad[(i + 1) % 4]; qa += a.x * b.y - b.x * a.y; }
+    qa = qa / 2;
+    if (qa < 0.12) return null;
+    for (i = 0; i < 4; i++) {
+      var p0 = quad[i], p1 = quad[(i + 1) % 4], p2 = quad[(i + 2) % 4];
+      if ((p1.x - p0.x) * (p2.y - p1.y) - (p1.y - p0.y) * (p2.x - p1.x) <= 0) return null;
+    }
+    if (qa > 0.97) return null;
+    return quad;
   }
   function scanEdits(page) {
     return { quad: page.quad && page.quad.map(function (p) { return { x: p.x, y: p.y }; }),
