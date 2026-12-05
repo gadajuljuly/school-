@@ -95,7 +95,7 @@
       ctx.stroke();
     };
     var labels = [];
-    var lab = function (key, x, y, align) { if (opts.labels) labels.push({ t: opts.letters ? key : (d[key] != null && d[key] !== "" ? String(d[key]) : key), x: x, y: y, a: align || "center" }); };
+    var lab = function (key, x, y, align) { if (opts.labels) labels.push({ key: key, t: opts.letters ? key : (d[key] != null && d[key] !== "" ? String(d[key]) : key), x: x, y: y, a: align || "center" }); };
     if (k === "straight") { line([[0, 0.55], [1, 0.55]]); lab("a", 0.5, 0.2); }
     else if (k === "L") { line([[0, 0], [0, 1], [1, 1]]); lab("a", -0.04, 0.5, "right"); lab("b", 0.5, 1.28); }
     else if (k === "U") { line([[0, 0], [0, 1], [1, 1], [1, 0]]); lab("a", -0.04, 0.5, "right"); lab("b", 0.5, 1.28); lab("c", 1.04, 0.5, "left"); }
@@ -136,6 +136,14 @@
         ctx.direction = "rtl";
         ctx.fillText(tr("rbMeshLabel").replace("{sx}", m.sx || "?").replace("{sy}", m.sy || "?").replace("{w}", m.w || "?").replace("{l}", m.l || "?"), W / 2, H - 1);
       }
+    }
+    // the shape picker: the sizes as boxes beside their sides (not drawn)
+    if (opts.onLabels) {
+      opts.onLabels(labels.map(function (l, i) {
+        var q = P(l.x, l.y);
+        return { key: l.key, x: q[0], y: Math.max(font / 2, Math.min(H - font / 2, q[1])), a: l.a };
+      }));
+      return;
     }
     if (labels.length) {
       ctx.fillStyle = "#bf4e30";
@@ -304,7 +312,9 @@
   // the table
   function rbInput(cls, value, mode) {
     var i = document.createElement("input");
-    i.type = "text";
+    // numbers: the number keyboard (inputmode alone left some phones on letters)
+    i.type = mode ? "number" : "text";
+    if (mode) i.step = "any";
     i.className = cls;
     i.value = value == null ? "" : value;
     if (mode) i.setAttribute("inputmode", mode);
@@ -496,19 +506,47 @@
       field(tr("rbMeshL"), m.l, function (v) { m.l = v; });
     } else if (k === "free") {
       field(tr("rbDimTotal"), rb.draft.total || "", function (v) { rb.draft.total = v; });
-    } else {
-      RB_SHAPES[k].dims.forEach(function (x) {
-        field(rbDimLabel(x), rb.draft.d[x] == null ? "" : rb.draft.d[x], function (v) { rb.draft.d[x] = v; });
-      });
     }
     document.getElementById("rbDrawTools").hidden = k !== "free";
     rbPreview.classList.toggle("drawing", k === "free");
     rbDrawPreview();
+    rbPlaceDimBoxes();
     rbShapeCalc();
   }
   function rbDrawPreview() {
-    rbDrawShape(rbPreview, rb.draft, { labels: rb.draft.k !== "free" && rb.draft.k !== "mesh", letters: false, lineWidth: 6, font: 22 });
+    var withBoxes = rb.draft.k !== "free" && rb.draft.k !== "mesh";
+    rbDrawShape(rbPreview, rb.draft, { labels: withBoxes, letters: false, lineWidth: 6, font: 22, onLabels: withBoxes ? function (l) { rbDimSpots = l; } : null });
   }
+  // a size box beside each side of the drawn shape (where its size goes)
+  var rbDimSpots = [];
+  var rbDimLayer = document.createElement("div");
+  rbDimLayer.className = "rb-dim-layer";
+  rbPreview.parentNode.appendChild(rbDimLayer);
+  function rbPlaceDimBoxes() {
+    rbDimLayer.innerHTML = "";
+    var k = rb.draft.k;
+    if (k === "free" || k === "mesh") return;
+    var sx = (rbPreview.clientWidth || rbPreview.width) / rbPreview.width;
+    var sy = (rbPreview.clientHeight || rbPreview.height) / rbPreview.height;
+    rbDimSpots.forEach(function (spot) {
+      var x = spot.key;
+      var i = rbInput("rb-dim-box", rb.draft.d[x] == null ? "" : rb.draft.d[x], "decimal");
+      i.placeholder = rbDimLabel(x);
+      i.setAttribute("aria-label", rbDimLabel(x));
+      i.setAttribute("data-dim", x);
+      i.addEventListener("input", function () { rb.draft.d[x] = i.value; rbShapeCalc(); });
+      // its place by the side, kept inside the drawing
+      var W = rbPreview.clientWidth || rbPreview.width, H = rbPreview.clientHeight || rbPreview.height;
+      var bw = 64, bh = 28, x0 = spot.x * sx, y0 = spot.y * sy;
+      var left = spot.a === "right" ? x0 - bw : spot.a === "left" ? x0 : x0 - bw / 2;
+      left = Math.max(2, Math.min(W - bw - 2, left));
+      var top = Math.max(2, Math.min(H - bh - 2, y0 - bh / 2));
+      i.style.left = left + "px";
+      i.style.top = top + "px";
+      rbDimLayer.appendChild(i);
+    });
+  }
+  window.addEventListener("resize", function () { if (!rbShapeOverlay.hidden) rbPlaceDimBoxes(); });
   function rbShapeCalc() {
     var el = document.getElementById("rbShapeCalc");
     if (rb.draft.k === "mesh") {

@@ -103,10 +103,11 @@
     var tasks = [];
     (siteLogs || []).forEach(function (log) {
       (log.works || []).forEach(function (w) {
-        if (w.attachment && needsUrlMigration(w.attachment.url)) {
-          var path = pathFromPublicUrl(w.attachment.url);
-          if (path) tasks.push(resolveFileUrl(path).then(function (url) { w.attachment.url = url; }).catch(function () {}));
-        }
+        workAttachments(w).forEach(function (a) {
+          if (!needsUrlMigration(a.url)) return;
+          var path = pathFromPublicUrl(a.url);
+          if (path) tasks.push(resolveFileUrl(path).then(function (url) { a.url = url; }).catch(function () {}));
+        });
       });
     });
     return Promise.all(tasks).then(function () { return tasks.length > 0; });
@@ -124,7 +125,7 @@
       return (m.type === "file" && needsUrlMigration(m.fileUrl)) || (m.type === "voice" && needsUrlMigration(m.audioUrl));
     });
     var needsSiteLogs = (sheet.siteLogs || []).some(function (log) {
-      return (log.works || []).some(function (w) { return w.attachment && needsUrlMigration(w.attachment.url); });
+      return (log.works || []).some(function (w) { return workAttachments(w).some(function (a) { return needsUrlMigration(a.url); }); });
     });
     if (!needsMessages && !needsSiteLogs) return;
 

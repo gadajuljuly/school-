@@ -74,12 +74,13 @@
         textEl.className = "pdf-doc-work-row-text";
         textEl.textContent = w.text;
         rowEl.appendChild(textEl);
-        if (w.attachment && isImageFile(w.attachment)) {
+        workAttachments(w).forEach(function (a) {
+          if (!isImageFile(a)) return;
           var imgEl = document.createElement("img");
           imgEl.className = "pdf-doc-work-row-image";
-          imgEl.src = w.attachment.url;
+          imgEl.src = a.url;
           rowEl.appendChild(imgEl);
-        }
+        });
         frame.appendChild(rowEl);
       });
       body.appendChild(frame);

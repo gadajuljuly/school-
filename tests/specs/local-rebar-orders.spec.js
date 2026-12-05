@@ -31,10 +31,21 @@ test("an order: rows with a shape, a diameter, length and units; the weights; ke
   await rows.nth(0).locator(".rb-sk-btn").click();
   await expect(page.locator("#rbShapeOverlay")).toBeVisible();
   await page.locator(".rb-shape[data-shape=L]").click();
-  const dims = page.locator("#rbDims input");
+  // the sizes: a box beside each side of the drawing, with the number keyboard
+  await expect(page.locator("#rbDims input")).toHaveCount(0);
+  const dims = page.locator(".rb-dim-box");
   await expect(dims).toHaveCount(2);
-  await dims.nth(0).fill("40");
-  await dims.nth(1).fill("280");
+  await expect(dims.nth(0)).toHaveAttribute("type", "number");
+  await expect(dims.nth(0)).toHaveAttribute("inputmode", "decimal");
+  // inside the drawing, a beside the upright (left), b under the bottom
+  const pv = await page.locator("#rbShapePreview").boundingBox();
+  const ba = await page.locator('.rb-dim-box[data-dim=a]').boundingBox();
+  const bb = await page.locator('.rb-dim-box[data-dim=b]').boundingBox();
+  expect(ba.x).toBeGreaterThanOrEqual(pv.x - 1); expect(ba.y + ba.height).toBeLessThanOrEqual(pv.y + pv.height + 1);
+  expect(ba.x + ba.width).toBeLessThan(pv.x + pv.width * 0.3);
+  expect(bb.y).toBeGreaterThan(pv.y + pv.height * 0.6);
+  await page.locator('.rb-dim-box[data-dim=a]').fill("40");
+  await page.locator('.rb-dim-box[data-dim=b]').fill("280");
   await expect(page.locator("#rbShapeCalc")).toContainText("3.20");
   await page.locator("#rbShapeOkBtn").click();
   await expect(rows.nth(0).locator("td").nth(3).locator("input")).toHaveValue("3.2");

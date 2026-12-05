@@ -4153,3 +4153,27 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 #reportView.report-with-locations .report-table-wrap { padding: 0 6px; }
 #reportView.report-with-locations .report-priority-tag { padding: 2px 4px; }
 .report-col-location .report-loc-btn { min-width: 26px; padding: 0; }
+/* a work's several pictures: they wrap under the text when there are many */
+.pdf-doc-work-row { flex-wrap: wrap; }
+.pdf-doc-work-row-text { flex: 1 1 260px; }
+/* the work plan: each activity's serial number before its name */
+.wp-num { color: var(--ink-muted); font-weight: 700; margin-left: 2px; }
+/* the work plan's "+": in its body, under the last activity */
+.wp-add-btn { display: flex; align-items: center; justify-content: center; width: 36px; height: 36px; padding: 0; border: none; background: transparent; cursor: pointer; margin: 4px auto; }
+.wp-add-btn img { width: 30px; height: 30px; }
+.wp-add-row { display: flex; }
+.wp-add-row .wp-name { background: #fff; border-left: 1px solid var(--rule); align-items: flex-start; padding: 4px 6px; }
+.wp-add-row .wp-add-btn { margin: 2px 0; }
+/* the work plan: dragging an activity by its number */
+.wp-num { cursor: grab; touch-action: none; padding: 2px 3px; margin: -2px -3px; border-radius: 4px; user-select: none; -webkit-user-select: none; }
+.wp-row.wp-dragging { position: relative; z-index: 20; box-shadow: 0 6px 16px rgba(0,0,0,.25); background: #fffdf5; opacity: .95; }
+.wp-row.wp-dragging .wp-num { background: var(--accent); color: #fff; }
+.wp-row.wp-drop-before { box-shadow: inset 0 3px 0 var(--accent); }
+.wp-row.wp-drop-after { box-shadow: inset 0 -3px 0 var(--accent); }
+/* the rebar shape picker: each size in a box beside its side */
+.rb-preview { position: relative; }
+.rb-dim-layer { position: absolute; inset: 0; pointer-events: none; }
+.rb-dim-box { position: absolute; pointer-events: auto; width: 64px; height: 28px; box-sizing: border-box; padding: 2px 4px; border: 1.5px solid #bf4e30; border-radius: 6px; background: #fff; color: #bf4e30; font: 700 0.9rem Rubik, Assistant, sans-serif; text-align: center; -moz-appearance: textfield; }
+.rb-dim-box::placeholder { color: #d9a090; font-weight: 400; }
+.rb-dim-box::-webkit-outer-spin-button, .rb-dim-box::-webkit-inner-spin-button, .rb-in::-webkit-outer-spin-button, .rb-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.rb-in[type=number] { -moz-appearance: textfield; }

@@ -629,3 +629,40 @@ test("↶ undo: a change, a deletion and an addition, each put back", async ({ p
   await expect.poll(async () => (await serverPlan(page, "p1")).map((x) => x.name).sort()).toEqual(["חשמל", "שלד"]);
   await expect(undo).toBeDisabled();
 });
+
+test("each activity has its serial number in the plan, in the plan's order", async ({ page }) => {
+  await openWithSharedProject(page, { phone: ME, sheet: { id: "p1", name: "בניין A", members: [ME], tasks: [], workPlan: [
+    { id: "a", name: "חפירה", start: iso(0), end: iso(2), by: "", status: "todo", progress: 0 },
+    { id: "b", name: "יסודות", start: iso(3), end: iso(6), by: "", status: "todo", progress: 0 },
+    { id: "c", name: "שלד", start: iso(7), end: iso(12), by: "", status: "todo", progress: 0 },
+  ] } });
+  await page.locator("#workPlanBtn").click();
+  await expect(page.locator(".wp-row:not(.wp-head-row) .wp-num")).toHaveText(["1. ", "2. ", "3. "]);
+  await expect(page.locator(".wp-row:not(.wp-head-row) .wp-name-text")).toHaveText(["1. חפירה", "2. יסודות", "3. שלד"]);
+});
+
+test("a long press on an activity's number, then dragging it, moves it among the activities", async ({ page }) => {
+  await openWithSharedProject(page, { phone: ME, sheet: { id: "p1", name: "בניין A", members: [ME], tasks: [], workPlan: [
+    { id: "a", name: "חפירה", start: iso(0), end: iso(2), by: "", status: "todo", progress: 0 },
+    { id: "b", name: "יסודות", start: iso(3), end: iso(6), by: "", status: "todo", progress: 0 },
+    { id: "c", name: "שלד", start: iso(7), end: iso(12), by: "", status: "todo", progress: 0 },
+  ] } });
+  await page.locator("#workPlanBtn").click();
+  const names = page.locator(".wp-row:not(.wp-head-row) .wp-name-text");
+  await expect(names).toHaveText(["1. חפירה", "2. יסודות", "3. שלד"]);
+  // "שלד" up to the top
+  const num = await page.locator(".wp-row", { hasText: "שלד" }).locator(".wp-num").boundingBox();
+  const first = await page.locator(".wp-row", { hasText: "חפירה" }).boundingBox();
+  await page.mouse.move(num.x + num.width / 2, num.y + num.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.move(num.x + num.width / 2, first.y + 5, { steps: 8 });
+  await page.mouse.up();
+  await expect(names).toHaveText(["1. שלד", "2. חפירה", "3. יסודות"]);
+  await expect.poll(async () => (await serverPlan(page, "p1")).slice().sort((x, y) => x.order - y.order).map((x) => x.id)).toEqual(["c", "a", "b"]);
+  // the press didn't open the activity
+  await expect(page.locator("#workPlanEditOverlay")).toBeHidden();
+  // ↶ puts it back
+  await page.locator("#workPlanUndoBtn").click();
+  await expect(names).toHaveText(["1. חפירה", "2. יסודות", "3. שלד"]);
+});

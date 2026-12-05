@@ -705,7 +705,7 @@
     return ((log && log.contractors) || []).filter(function (c) { return c && c.name && c.name.trim(); });
   }
   function filledWorks(log) {
-    return ((log && log.works) || []).filter(function (w) { return w && ((w.text && w.text.trim()) || w.attachment); });
+    return ((log && log.works) || []).filter(function (w) { return w && ((w.text && w.text.trim()) || workAttachments(w).length); });
   }
   function filledProcurement(log) {
     return ((log && log.procurement) || []).filter(function (r) {
@@ -1022,12 +1022,13 @@
         textEl.className = "pdf-doc-work-row-text";
         textEl.textContent = w.text;
         rowEl.appendChild(textEl);
-        if (w.attachment && isImageFile(w.attachment)) {
+        workAttachments(w).forEach(function (a) {
+          if (!isImageFile(a)) return;
           var imgEl = document.createElement("img");
           imgEl.className = "pdf-doc-work-row-image";
-          imgEl.src = w.attachment.url;
+          imgEl.src = a.url;
           rowEl.appendChild(imgEl);
-        }
+        });
         worksFrame.appendChild(rowEl);
       });
       doc.appendChild(worksFrame);

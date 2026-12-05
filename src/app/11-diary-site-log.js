@@ -981,8 +981,9 @@
         var liveLog = findSiteLog(activeSheet(), activeSiteLogDate);
         if (!liveLog) return;
         var target = liveLog.works.find(function (e) { return e.id === entry.id; });
-        var removePromise = (target && target.attachment && supabaseClient)
-          ? supabaseClient.storage.from(LIBRARY_BUCKET).remove([target.attachment.path]).catch(function () {})
+        var paths = target ? workAttachments(target).map(function (a) { return a.path; }).filter(Boolean) : [];
+        var removePromise = (paths.length && supabaseClient)
+          ? supabaseClient.storage.from(LIBRARY_BUCKET).remove(paths).catch(function () {})
           : Promise.resolve();
         removePromise.then(function () {
           liveLog.works = liveLog.works.filter(function (e) { return e.id !== entry.id; });
@@ -993,13 +994,14 @@
       row.appendChild(removeBtn);
       wrap.appendChild(row);
 
-      if (entry.attachment) {
+      // its pictures / files - as many as wanted, each with its own ✕
+      workAttachments(entry).forEach(function (att) {
         var previewWrap = document.createElement("div");
         previewWrap.className = "site-log-work-attachment-preview";
-        if (isImageFile(entry.attachment)) {
+        if (isImageFile(att)) {
           var thumb = document.createElement("img");
           thumb.className = "site-log-work-attachment-thumb";
-          thumb.src = entry.attachment.url;
+          thumb.src = att.url;
           thumb.alt = "";
           previewWrap.appendChild(thumb);
         } else {
@@ -1009,8 +1011,8 @@
         }
         var link = document.createElement("a");
         link.className = "site-log-work-attachment-name";
-        link.textContent = entry.attachment.name;
-        link.href = entry.attachment.url;
+        link.textContent = att.name;
+        link.href = att.url;
         link.target = "_blank";
         link.rel = "noopener";
         previewWrap.appendChild(link);
@@ -1021,43 +1023,43 @@
         removeAttachBtn.addEventListener("click", function () {
           var liveLog = findSiteLog(activeSheet(), activeSiteLogDate);
           var target = liveLog && liveLog.works.find(function (e) { return e.id === entry.id; });
-          if (!target || !target.attachment) return;
-          var path = target.attachment.path;
-          var removePromise = supabaseClient ? supabaseClient.storage.from(LIBRARY_BUCKET).remove([path]).catch(function () {}) : Promise.resolve();
+          if (!target) return;
+          var path = att.path;
+          var removePromise = (supabaseClient && path) ? supabaseClient.storage.from(LIBRARY_BUCKET).remove([path]).catch(function () {}) : Promise.resolve();
           removePromise.then(function () {
-            target.attachment = null;
+            setWorkAttachments(target, workAttachments(target).filter(function (a) { return a.path !== path; }));
             saveData();
             renderSiteLogWorksList();
           });
         });
         previewWrap.appendChild(removeAttachBtn);
         wrap.appendChild(previewWrap);
-      } else {
-        var attachRow = document.createElement("div");
-        attachRow.className = "site-log-work-attach-row";
-        var cameraBtn = document.createElement("button");
-        cameraBtn.type = "button";
-        cameraBtn.className = "site-log-work-attach-btn";
-        cameraBtn.textContent = "\u{1F4F7} " + tr("imagePopupCamera");
-        cameraBtn.addEventListener("click", function () {
-          siteLogWorksPendingEntryId = entry.id;
-          siteLogWorksCameraInput.value = "";
-          siteLogWorksCameraInput.click();
-        });
-        attachRow.appendChild(cameraBtn);
-        var attachBtn = document.createElement("button");
-        attachBtn.type = "button";
-        attachBtn.className = "site-log-work-attach-btn";
-        attachBtn.textContent = "\u{1F4CE}";
-        attachBtn.title = tr("chatAttachBtnTitle");
-        attachBtn.addEventListener("click", function () {
-          siteLogWorksPendingEntryId = entry.id;
-          siteLogWorksFileInput.value = "";
-          siteLogWorksFileInput.click();
-        });
-        attachRow.appendChild(attachBtn);
-        wrap.appendChild(attachRow);
-      }
+      });
+      // and always the buttons to add another
+      var attachRow = document.createElement("div");
+      attachRow.className = "site-log-work-attach-row";
+      var cameraBtn = document.createElement("button");
+      cameraBtn.type = "button";
+      cameraBtn.className = "site-log-work-attach-btn";
+      cameraBtn.textContent = "\u{1F4F7} " + tr("imagePopupCamera");
+      cameraBtn.addEventListener("click", function () {
+        siteLogWorksPendingEntryId = entry.id;
+        siteLogWorksCameraInput.value = "";
+        siteLogWorksCameraInput.click();
+      });
+      attachRow.appendChild(cameraBtn);
+      var attachBtn = document.createElement("button");
+      attachBtn.type = "button";
+      attachBtn.className = "site-log-work-attach-btn";
+      attachBtn.textContent = "\u{1F4CE}";
+      attachBtn.title = tr("chatAttachBtnTitle");
+      attachBtn.addEventListener("click", function () {
+        siteLogWorksPendingEntryId = entry.id;
+        siteLogWorksFileInput.value = "";
+        siteLogWorksFileInput.click();
+      });
+      attachRow.appendChild(attachBtn);
+      wrap.appendChild(attachRow);
 
       siteLogWorksList.appendChild(wrap);
     });
@@ -1112,20 +1114,37 @@
   // Shared by both the camera input (a fresh photo, accept="image/*"
   // capture="environment") and the plain file input (any file, picked
   // from the gallery/file browser) - same upload/attach logic either way.
-  function uploadWorksAttachment(file) {
+  // A work's attachments: the first in .attachment (as before - older
+  // versions of the app read only that one), the rest in .attachments.
+  function workAttachments(w) {
+    if (!w) return [];
+    return (w.attachment ? [w.attachment] : []).concat(Array.isArray(w.attachments) ? w.attachments.filter(Boolean) : []);
+  }
+  function setWorkAttachments(w, list) {
+    w.attachment = list[0] || null;
+    w.attachments = list.slice(1);
+  }
+  // several files at once (the gallery / file picker), one after another
+  function uploadWorksAttachments(files) {
     var entryId = siteLogWorksPendingEntryId;
     siteLogWorksPendingEntryId = null;
-    if (!file || !entryId || !supabaseClient) return;
+    var list = Array.prototype.slice.call(files || []);
+    list.reduce(function (p, file) {
+      return p.then(function () { return uploadWorksAttachment(file, entryId); });
+    }, Promise.resolve());
+  }
+  function uploadWorksAttachment(file, entryId) {
+    if (!file || !entryId || !supabaseClient) return Promise.resolve();
     var sheet = activeSheet();
     var path = sheet.id + "/site-logs/" + activeSiteLogDate + "/" + uid() + "-" + safeStorageFileName(file.name);
-    supabaseClient.storage.from(LIBRARY_BUCKET).upload(path, file).then(function (result) {
+    return supabaseClient.storage.from(LIBRARY_BUCKET).upload(path, file).then(function (result) {
       if (result.error) throw result.error;
       return resolveFileUrl(path);
     }).then(function (url) {
       var liveLog = findSiteLog(activeSheet(), activeSiteLogDate);
       var entry = liveLog && liveLog.works.find(function (e) { return e.id === entryId; });
       if (entry) {
-        entry.attachment = { name: file.name, path: path, url: url, type: file.type || "" };
+        setWorkAttachments(entry, workAttachments(entry).concat([{ name: file.name, path: path, url: url, type: file.type || "" }]));
         saveData();
         renderSiteLogWorksList();
       }
@@ -1135,10 +1154,10 @@
     });
   }
   siteLogWorksFileInput.addEventListener("change", function () {
-    uploadWorksAttachment(siteLogWorksFileInput.files && siteLogWorksFileInput.files[0]);
+    uploadWorksAttachments(siteLogWorksFileInput.files);
   });
   siteLogWorksCameraInput.addEventListener("change", function () {
-    uploadWorksAttachment(siteLogWorksCameraInput.files && siteLogWorksCameraInput.files[0]);
+    uploadWorksAttachments(siteLogWorksCameraInput.files);
   });
 
   function openSiteLogWorksView() {
@@ -1302,7 +1321,7 @@
   // delete the file out from under the other, so only the text carries over.
   siteLogWorksCopyPrevBtn.addEventListener("click", function () {
     copyPreviousSiteLogCategory(function (liveLog, prevLog) {
-      liveLog.works = (prevLog.works || []).map(function (e) { return { id: uid(), text: e.text, attachment: null }; });
+      liveLog.works = (prevLog.works || []).map(function (e) { return { id: uid(), text: e.text, attachment: null, attachments: [] }; });
     }, renderSiteLogWorksList);
   });
 

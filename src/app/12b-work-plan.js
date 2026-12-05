@@ -40,8 +40,13 @@
   function wpDiff(a, b) { return Math.round((wpDate(b) - wpDate(a)) / 86400000); }
   function wpIsLate(item) { return item.status !== "done" && item.end < todayISO(); }
   function wpClass(item) { return item.status === "done" ? "done" : wpIsLate(item) ? "late" : item.status === "prog" ? "prog" : "todo"; }
+  // the plan's order: the order the user set by dragging (.order), else by
+  // start date (an activity never dragged goes after the dragged ones)
   function wpSorted(list) {
-    return (list || []).slice().sort(function (a, b) { return a.start.localeCompare(b.start) || a.end.localeCompare(b.end); });
+    var ord = function (x) { return typeof x.order === "number" ? x.order : Infinity; };
+    return (list || []).slice().sort(function (a, b) {
+      return (ord(a) - ord(b)) || a.start.localeCompare(b.start) || a.end.localeCompare(b.end);
+    });
   }
 
   // What the chart shows: one project, or (Head Office) every watched one.
@@ -149,6 +154,8 @@
     host.appendChild(head);
 
     groups.forEach(function (g) {
+      // each activity's serial number in its project, in the plan's order
+      var serial = 0;
       if (!wpState.sheetId) {
         var lateCount = g.items.filter(wpIsLate).length;
         var gh = wpEl("div", "wp-group");
@@ -179,7 +186,13 @@
         var row = wpEl("div", "wp-row" + (hammock ? " wp-in-hammock" : ""));
         var name = wpEl("div", "wp-name");
         if (hammock) name.style.borderRightColor = hammock.color;
-        name.appendChild(wpEl("span", "wp-name-text", item.name));
+        var nameText = wpEl("span", "wp-name-text", item.name);
+        var num = wpEl("b", "wp-num", (++serial) + ". ");
+        nameText.insertBefore(num, nameText.firstChild);
+        name.appendChild(nameText);
+        row.setAttribute("data-item", item.id);
+        row.setAttribute("data-sheet", g.sheet.id);
+        if (!forPdf) wpBindReorder(num, row, g.sheet, item);
         if (item.by) name.appendChild(wpEl("small", "", item.by));
         wpSlipLabel(name, g.sheet, item);
         if (!forPdf) wpBindNameLongPress(name, g.sheet, item);
@@ -237,6 +250,8 @@
     });
   }
 
+  // (kept here: the chart is rebuilt on every render, taking the button out of the page)
+  var wpAddBtn = document.getElementById("workPlanAddBtn");
   function renderWorkPlan() {
     if (workPlanView.hidden) return;
     wpUpdateUndoBtn();
@@ -259,6 +274,18 @@
     if (any) {
       wpBuildChart(workPlanChart, groups, range, workPlanChart.clientWidth || window.innerWidth, false);
       wpDrawDependencies(workPlanChart, groups);
+    }
+    // the "+" in the plan's body: under the last activity, or under the
+    // empty plan's note
+    var addBtn = wpAddBtn;
+    if (any) {
+      var addRow = wpEl("div", "wp-add-row");
+      var addCell = wpEl("div", "wp-name");
+      addCell.appendChild(addBtn);
+      addRow.appendChild(addCell);
+      workPlanChart.appendChild(addRow);
+    } else {
+      workPlanEmpty.parentNode.insertBefore(addBtn, workPlanEmpty.nextSibling);
     }
     document.getElementById("workPlanCopyWeekBtn").hidden = wpState.zoom !== "week";
     document.getElementById("workPlanBaselineBtn").hidden = !wpState.sheetId; // per project
@@ -558,7 +585,7 @@
   // ---- wiring ------------------------------------------------------------
   workPlanBtn.addEventListener("click", openWorkPlan);
   document.getElementById("workPlanBackBtn").addEventListener("click", closeWorkPlan);
-  document.getElementById("workPlanAddBtn").addEventListener("click", function () {
+  wpAddBtn.addEventListener("click", function () {
     var sheet = wpState.sheetId && allSheets().find(function (s) { return s.id === wpState.sheetId; });
     if (!wpState.sheetId && !officeReportSheets().length) return;
     openWorkPlanEditor(sheet || null, null);
