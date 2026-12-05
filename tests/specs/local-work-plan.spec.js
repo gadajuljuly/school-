@@ -637,8 +637,8 @@ test("each activity has its serial number in the plan, in the plan's order", asy
     { id: "c", name: "שלד", start: iso(7), end: iso(12), by: "", status: "todo", progress: 0 },
   ] } });
   await page.locator("#workPlanBtn").click();
-  await expect(page.locator(".wp-row:not(.wp-head-row) .wp-num")).toHaveText(["1. ", "2. ", "3. "]);
-  await expect(page.locator(".wp-row:not(.wp-head-row) .wp-name-text")).toHaveText(["1. חפירה", "2. יסודות", "3. שלד"]);
+  await expect(page.locator(".wp-row:not(.wp-head-row) .wp-num")).toHaveText(["1", "2", "3"]);
+  await expect(page.locator(".wp-row:not(.wp-head-row) .wp-name-text")).toHaveText(["חפירה", "יסודות", "שלד"]);
 });
 
 test("a long press on an activity's number, then dragging it, moves it among the activities", async ({ page }) => {
@@ -649,7 +649,7 @@ test("a long press on an activity's number, then dragging it, moves it among the
   ] } });
   await page.locator("#workPlanBtn").click();
   const names = page.locator(".wp-row:not(.wp-head-row) .wp-name-text");
-  await expect(names).toHaveText(["1. חפירה", "2. יסודות", "3. שלד"]);
+  await expect(names).toHaveText(["חפירה", "יסודות", "שלד"]);
   // "שלד" up to the top
   const num = await page.locator(".wp-row", { hasText: "שלד" }).locator(".wp-num").boundingBox();
   const first = await page.locator(".wp-row", { hasText: "חפירה" }).boundingBox();
@@ -658,11 +658,11 @@ test("a long press on an activity's number, then dragging it, moves it among the
   await page.waitForTimeout(700);
   await page.mouse.move(num.x + num.width / 2, first.y + 5, { steps: 8 });
   await page.mouse.up();
-  await expect(names).toHaveText(["1. שלד", "2. חפירה", "3. יסודות"]);
+  await expect(names).toHaveText(["שלד", "חפירה", "יסודות"]);
   await expect.poll(async () => (await serverPlan(page, "p1")).slice().sort((x, y) => x.order - y.order).map((x) => x.id)).toEqual(["c", "a", "b"]);
   // the press didn't open the activity
   await expect(page.locator("#workPlanEditOverlay")).toBeHidden();
   // ↶ puts it back
   await page.locator("#workPlanUndoBtn").click();
-  await expect(names).toHaveText(["1. חפירה", "2. יסודות", "3. שלד"]);
+  await expect(names).toHaveText(["חפירה", "יסודות", "שלד"]);
 });

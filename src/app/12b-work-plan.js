@@ -186,10 +186,12 @@
         var row = wpEl("div", "wp-row" + (hammock ? " wp-in-hammock" : ""));
         var name = wpEl("div", "wp-name");
         if (hammock) name.style.borderRightColor = hammock.color;
-        var nameText = wpEl("span", "wp-name-text", item.name);
-        var num = wpEl("b", "wp-num", (++serial) + ". ");
-        nameText.insertBefore(num, nameText.firstChild);
-        name.appendChild(nameText);
+        // its serial number: a column of its own, before the name
+        var numCell = wpEl("div", "wp-numcol");
+        var num = wpEl("b", "wp-num", String(++serial));
+        numCell.appendChild(num);
+        row.appendChild(numCell);
+        name.appendChild(wpEl("span", "wp-name-text", item.name));
         row.setAttribute("data-item", item.id);
         row.setAttribute("data-sheet", g.sheet.id);
         if (!forPdf) wpBindReorder(num, row, g.sheet, item);
@@ -248,6 +250,11 @@
         host.appendChild(row);
       }
     });
+    // the number column on every other row too (headings, hammocks, groups): blank
+    Array.prototype.forEach.call(host.querySelectorAll(".wp-row"), function (r) {
+      if (r.querySelector(":scope > .wp-numcol")) return;
+      r.insertBefore(wpEl("div", "wp-numcol", r.classList.contains("wp-head-row") ? "#" : ""), r.firstChild);
+    });
   }
 
   // (kept here: the chart is rebuilt on every render, taking the button out of the page)
@@ -280,6 +287,7 @@
     var addBtn = wpAddBtn;
     if (any) {
       var addRow = wpEl("div", "wp-add-row");
+      addRow.appendChild(wpEl("div", "wp-numcol"));
       var addCell = wpEl("div", "wp-name");
       addCell.appendChild(addBtn);
       addRow.appendChild(addCell);

@@ -36,7 +36,7 @@ test("no groups: the plan as before, only '+ group'; a group created, an activit
   await page.locator("#wpName").fill("יסודות גשר");
   await page.locator("#workPlanEditForm button[type=submit]").click();
   await expect.poll(async () => (await server(page)).workPlan.map((x) => [x.name, !!x.group])).toEqual([["חפירה", false], ["יסודות גשר", true]]);
-  await expect(page.locator(".wp-row:not(.wp-head-row) .wp-name-text")).toHaveText(["1. יסודות גשר"]);
+  await expect(page.locator(".wp-row:not(.wp-head-row) .wp-name-text")).toHaveText(["יסודות גשר"]);
 
   // all: a row per group, "כללי" last with what has none
   await page.locator(".wp-group-chip", { hasText: "הכל" }).click();
@@ -62,7 +62,7 @@ test("groups: weighted %, fold, a chip shows one group; move an activity; rename
   // a chip: only that group, no group rows
   await page.locator(".wp-group-chip", { hasText: "גשרים" }).click();
   await expect(page.locator(".wp-group-row")).toHaveCount(0);
-  await expect(page.locator(".wp-row:not(.wp-head-row) .wp-name-text")).toHaveText(["1. יסודות"]);
+  await expect(page.locator(".wp-row:not(.wp-head-row) .wp-name-text")).toHaveText(["יסודות"]);
   await page.locator(".wp-group-chip", { hasText: "הכל" }).click();
 
   // the activity's editor: its group changed

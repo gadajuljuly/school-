@@ -1,9 +1,9 @@
 // ITASK
 // © 2026 Ahmad Juljoly. All rights reserved.
-var CACHE_NAME = "tasks-app-v582";
+var CACHE_NAME = "tasks-app-v583";
 var CORE_ASSETS = [
-  "./tasks-app.js?v=d2256fddd6",
-  "./tasks.css?v=cd4ec35a3f",
+  "./tasks-app.js?v=7b7d91bd49",
+  "./tasks.css?v=96c18aa950",
   "./tasks.html",
   "./tasks-manifest.json",
   "./tasks-icon-192.png",

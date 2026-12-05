@@ -4177,3 +4177,11 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .rb-dim-box::placeholder { color: #d9a090; font-weight: 400; }
 .rb-dim-box::-webkit-outer-spin-button, .rb-dim-box::-webkit-inner-spin-button, .rb-in::-webkit-outer-spin-button, .rb-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .rb-in[type=number] { -moz-appearance: textfield; }
+/* the work plan's serial numbers: a column of their own, on the right of the names */
+.wp-numcol { position: sticky; right: 0; z-index: 3; flex: none; width: 28px; box-sizing: border-box; background: #fff; border-left: 1px solid var(--rule); display: flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 700; color: var(--ink-muted); }
+.wp-row .wp-name, .wp-add-row .wp-name { right: 28px; }
+.wp-head-row .wp-numcol { font-weight: 700; color: var(--ink); }
+.wp-hammock-row .wp-numcol { background: #f6f8fc; }
+.wp-group-row .wp-numcol { background: #eef3ea; }
+.wp-chart-pdf .wp-numcol { position: static; }
+.wp-num { margin: 0; padding: 4px 6px; }
