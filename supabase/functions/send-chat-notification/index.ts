@@ -12,7 +12,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
-import { SignJWT, importPKCS8 } from "npm:jose@5";
+import { SignJWT, importPKCS8, jwtVerify } from "npm:jose@5";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -22,6 +22,8 @@ const VAPID_SUBJECT = Deno.env.get("VAPID_SUBJECT") || "mailto:admin@example.com
 const FCM_PROJECT_ID = Deno.env.get("FCM_PROJECT_ID") || "";
 const FCM_CLIENT_EMAIL = Deno.env.get("FCM_CLIENT_EMAIL") || "";
 const FCM_PRIVATE_KEY = (Deno.env.get("FCM_PRIVATE_KEY") || "").replace(/\\n/g, "\n");
+// the session tokens mint-session-token signs - to know who is calling
+const APP_JWT_SECRET = Deno.env.get("APP_JWT_SECRET") || "";
 
 webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY);
 
@@ -99,6 +101,58 @@ async function phoneToUuid(phone: string): Promise<string> {
   return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-4" + hex.slice(13, 16) + "-a" + hex.slice(17, 20) + "-" + hex.slice(20, 32);
 }
 
+async function sendToPhones(phones: string[], title: string, messageBody: string, data: Record<string, string>) {
+  const ids = await Promise.all(phones.map(phoneToUuid));
+  const { data: subs, error } = await supabase.from("push_subscriptions").select("*").in("user_id", ids);
+  if (error) throw error;
+  let sent = 0;
+  for (const sub of subs || []) {
+    try {
+      if (sub.fcm_token) {
+        const result = await sendFcmMessage(sub.fcm_token, title, messageBody, data);
+        if (!result.ok) throw Object.assign(new Error(result.error), { shouldRemove: result.shouldRemove });
+      } else {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+          JSON.stringify({ title, body: messageBody, data }),
+        );
+      }
+      sent++;
+    } catch (err: any) {
+      const status = err?.statusCode || err?.status;
+      if (err?.shouldRemove || status === 404 || status === 410) {
+        await supabase.from("push_subscriptions").delete().eq("id", sub.id);
+      }
+    }
+  }
+  return { subscriptions: (subs || []).length, sent };
+}
+
+// kind "surplus": a new item in a team's surplus list (עודפים) - everyone
+// on that list but the sender hears of it. The caller is known from its own
+// session token (not from what the body claims), and must be on the list.
+async function sendSurplusNotification(req: Request, body: { ownerPhone?: string; senderName?: string; text?: string }) {
+  const bearer = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  let caller = "";
+  try {
+    const { payload } = await jwtVerify(bearer, new TextEncoder().encode(APP_JWT_SECRET), { algorithms: ["HS256"] });
+    caller = String(payload.phone_number || "");
+  } catch {
+    return jsonResponse({ error: "not signed in" }, 401);
+  }
+  const owner = body.ownerPhone || "";
+  if (!caller || !owner || !body.text) return jsonResponse({ error: "missing ownerPhone or text" }, 400);
+  const { data: team, error } = await supabase.from("team_roles").select("phone").eq("owner_phone", owner);
+  if (error) return jsonResponse({ error: error.message }, 500);
+  const everyone = [owner].concat((team || []).map((r: { phone: string }) => r.phone));
+  if (!everyone.includes(caller)) return jsonResponse({ error: "not on this list" }, 403);
+  const recipients = everyone.filter((p, i) => p !== caller && everyone.indexOf(p) === i);
+  if (!recipients.length) return jsonResponse({ sent: 0, note: "no one else on the list" });
+  const title = (body.senderName || caller).slice(0, 60);
+  const result = await sendToPhones(recipients, title, String(body.text).slice(0, 200), { surplus: "true" });
+  return jsonResponse({ recipients: recipients.length, ...result });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -110,13 +164,15 @@ Deno.serve(async (req) => {
   // the chat-notifications setting, since it isn't a chat message.
   let body: {
     sheetId?: string; senderPhone?: string; senderName?: string; text?: string;
-    kind?: string; recipients?: string[]; taskId?: string; date?: string;
+    kind?: string; recipients?: string[]; taskId?: string; date?: string; ownerPhone?: string;
   };
   try {
     body = await req.json();
   } catch {
     return jsonResponse({ error: "invalid json body" }, 400);
   }
+
+  if (body.kind === "surplus") return await sendSurplusNotification(req, body);
 
   const { sheetId, senderPhone, senderName, text } = body;
   if (!sheetId || !senderPhone || !text) {
