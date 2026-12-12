@@ -317,6 +317,18 @@
     if (e.target === moveTaskProjectsOverlay) closeMoveTask();
   });
 
+  // the day of the week, in the app's language ("שבת", "السبت", ...) - at
+  // the top, between the date and the app's name
+  var weekdayLabel = document.getElementById("weekdayLabel");
+  function weekdayName(iso) {
+    var p = String(iso || "").split("-");
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    if (isNaN(d)) return "";
+    var locale = { he: "he-IL", en: "en-GB", ar: "ar", ru: "ru-RU" }[currentLang] || "he-IL";
+    try {
+      return d.toLocaleDateString(locale, { weekday: "long" }).replace(/^יום\s+/, "");
+    } catch (e) { return ""; }
+  }
   function isoToFullDisplay(iso) {
     var parts = iso.split("-");
     return parts[2] + "/" + parts[1] + "/" + parts[0];

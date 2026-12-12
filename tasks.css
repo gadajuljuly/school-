@@ -4226,3 +4226,7 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .sp-head-title { display: flex; align-items: center; justify-content: center; gap: 8px; }
 .sp-head-title img { width: 34px; height: 34px; object-fit: contain; }
 .sp-thumb-empty img { width: 52px; height: 52px; object-fit: contain; opacity: 0.45; }
+/* the top row: the date, the day of the week in the middle, and the app's
+   name moved over beside the menu */
+.notebook-weekday { flex: 1; text-align: center; font-family: "Rubik", "Assistant", sans-serif; font-weight: 700; font-size: 1rem; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+.notebook-head > .notebook-app-name { margin-left: 12px; }

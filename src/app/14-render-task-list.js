@@ -460,6 +460,7 @@
     var isFuture = state.viewDate > today;
     var editable = !isPast;
     dateLabel.textContent = isoToFullDisplay(state.viewDate);
+    weekdayLabel.textContent = weekdayName(state.viewDate);
     dateInput.value = state.viewDate;
     var activeMaxDate = maxViewDateForSheet(activeSheet());
     if (activeMaxDate) dateInput.max = activeMaxDate;
