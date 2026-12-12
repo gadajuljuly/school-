@@ -38,7 +38,7 @@
 <script src="vendor/supabase-js-2.118.0.js"></script>
 <script src="vendor/firebase-app-compat-10.7.1.js"></script>
 <script src="vendor/firebase-auth-compat-10.7.1.js"></script>
-<link rel="stylesheet" href="tasks.css?v=7565a66788">
+<link rel="stylesheet" href="tasks.css?v=69e496f662">
 </head>
 <body>
 <div class="cal-view" id="calView" hidden>
@@ -617,7 +617,7 @@
           </div>
           <div class="menu-section menu-half" id="surplusMenuSection">
             <div class="menu-label" data-i18n="surplusMenuLabel">מחסן</div>
-            <button type="button" id="surplusBtn" data-i18n="surplusMenuBtn">♻️ עודפים</button>
+            <button type="button" id="surplusBtn" class="sp-menu-btn"><img src="tasks-surplus-icon.webp" alt=""><span data-i18n="surplusTitle">עודפים</span></button>
           </div>
           <div class="menu-section menu-half" id="teamMenuSection" hidden>
             <div class="menu-label" data-i18n="teamMenuLabel">משרד ראשי</div>
@@ -685,6 +685,7 @@
           <button type="button" class="toolbox-item" id="toolboxCamera"><img src="tasks-photos-icon.webp" alt=""><span data-i18n="toolCamera">מצלמת אתר</span></button>
           <button type="button" class="toolbox-item" id="toolboxWeather"><img src="tasks-weather-icon.webp" alt=""><span data-i18n="toolWeather">תחזית לאתר</span></button>
           <button type="button" class="toolbox-item" id="toolboxRebar"><img src="tasks-rebar-icon.webp" alt=""><span data-i18n="rbTitle">הזמנת ברזל</span></button>
+          <button type="button" class="toolbox-item" id="toolboxSurplus"><img src="tasks-surplus-icon.webp" alt=""><span data-i18n="surplusTitle">עודפים</span></button>
           <button type="button" class="toolbox-item" id="toolboxMap"><img src="tasks-map-measure-icon.webp" alt=""><span data-i18n="toolMap">מדידה על מפה</span></button>
         </div>
         <button type="button" class="print-tasks-btn" id="printTasksBtn" data-i18n-title="printTasksTitle" title="הדפסת משימות"><img src="tasks-print-icon.webp" alt=""></button>
@@ -1468,7 +1469,7 @@
   <div class="report-view" id="surplusView" hidden>
     <div class="report-head">
       <button type="button" class="report-back-btn" id="surplusBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
-      <div class="report-head-title" data-i18n="surplusTitle">עודפים</div>
+      <div class="report-head-title sp-head-title"><img src="tasks-surplus-icon.webp" alt=""><span data-i18n="surplusTitle">עודפים</span></div>
       <span class="report-head-spacer"></span>
     </div>
     <div class="sp-tools">
@@ -1954,6 +1955,6 @@
 
 </div>
 
-<script src="tasks-app.js?v=b2436fcd82"></script>
+<script src="tasks-app.js?v=b5d8032918"></script>
 </body>
 </html>

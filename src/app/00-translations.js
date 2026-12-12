@@ -1284,7 +1284,6 @@
     taskRemovedFromLogMsg: { he: "המשימה הוסרה מיומן העבודה", en: "The task was removed from the work log", ar: "تمت إزالة المهمة من سجل العمل", ru: "Задача удалена из рабочего журнала" },
     reportCloseBtn: { he: "סגירת הדוח", en: "Close report", ar: "إغلاق التقرير", ru: "Закрыть отчёт" },
     surplusMenuLabel: { he: "מחסן", en: "Warehouse", ar: "المخزن", ru: "Склад" },
-    surplusMenuBtn: { he: "♻️ עודפים", en: "♻️ Surplus", ar: "♻️ فائض", ru: "♻️ Излишки" },
     surplusTitle: { he: "עודפים", en: "Surplus", ar: "فائض المواد", ru: "Излишки" },
     surplusSearchPh: { he: "חיפוש פריט, מיקום או פרויקט...", en: "Search item, place or project...", ar: "ابحث عن مادة أو مكان أو مشروع...", ru: "Поиск: предмет, место, проект..." },
     surplusHint: { he: "החומר שנשאר בפרויקטים - כל הצוות רואה, מוסיף ולוקח", en: "Material left over from projects - the whole team sees, adds and takes", ar: "المواد المتبقية من المشاريع - يراها الفريق كله ويضيف ويأخذ", ru: "Материал, оставшийся с проектов, - вся команда видит, добавляет и берёт" },

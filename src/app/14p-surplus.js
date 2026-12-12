@@ -128,9 +128,12 @@
       thumb.loading = "lazy";
     } else {
       thumb = document.createElement("span");
-      thumb.textContent = "📦";
+      var ph = document.createElement("img");
+      ph.src = "tasks-surplus-icon.webp";
+      ph.alt = "";
+      thumb.appendChild(ph);
     }
-    thumb.className = "sp-thumb";
+    thumb.className = photo && photo.url ? "sp-thumb" : "sp-thumb sp-thumb-empty";
     card.appendChild(thumb);
     var text = document.createElement("div");
     text.className = "sp-card-text";
@@ -192,6 +195,10 @@
     surplusPoll = null;
   }
   document.getElementById("surplusBtn").addEventListener("click", openSurplusView);
+  document.getElementById("toolboxSurplus").addEventListener("click", function () {
+    if (typeof closeToolbox === "function") closeToolbox();
+    openSurplusView();
+  });
   document.getElementById("surplusBackBtn").addEventListener("click", closeSurplusView);
   surplusSearch.addEventListener("input", renderSurplusList);
 
