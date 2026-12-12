@@ -60,11 +60,38 @@ Deno.serve(async (req) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
-  let body: { idToken?: string };
+  let body: { idToken?: string; sessionToken?: string };
   try {
     body = await req.json();
   } catch {
     return jsonResponse({ error: "invalid json body" }, 400);
+  }
+
+  const secret = new TextEncoder().encode(APP_JWT_SECRET);
+
+  // Renewal: a device that already holds a still-valid session token this
+  // function minted trades it for a fresh 30-day one, without a Firebase
+  // credential - so a phone signed in once stays signed in (like WhatsApp)
+  // even when the WebView loses Firebase's own sign-in, as long as the app
+  // is opened at least once a month.
+  if (!body.idToken && body.sessionToken) {
+    try {
+      const { payload: old } = await jose.jwtVerify(body.sessionToken, secret, { algorithms: ["HS256"] });
+      const phone = old.phone_number as string | undefined;
+      if (!phone || old.role !== "authenticated" || !old.sub || old.sub !== await phoneToUuid(phone)) {
+        return jsonResponse({ error: "not a session token" }, 401);
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const token = await new jose.SignJWT({ role: "authenticated", phone_number: phone })
+        .setProtectedHeader({ alg: "HS256", typ: "JWT" })
+        .setSubject(old.sub)
+        .setIssuedAt(now)
+        .setExpirationTime(now + 30 * 24 * 60 * 60)
+        .sign(secret);
+      return jsonResponse({ token, userId: old.sub, phone });
+    } catch (err) {
+      return jsonResponse({ error: "invalid session token: " + (err as Error).message }, 401);
+    }
   }
 
   if (!body.idToken) {
@@ -89,7 +116,6 @@ Deno.serve(async (req) => {
   }
 
   const userId = await phoneToUuid(phoneNumber);
-  const secret = new TextEncoder().encode(APP_JWT_SECRET);
   const now = Math.floor(Date.now() / 1000);
 
   const token = await new jose.SignJWT({

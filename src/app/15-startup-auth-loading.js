@@ -629,6 +629,36 @@
       localStorage.setItem(SESSION_JWT_CACHE_KEY, JSON.stringify({ phone: phone, token: token, userId: userId, mintedAt: Date.now() }));
     } catch (e) {}
   }
+  // The device's remembered sign-in, whoever's it is: used when Firebase
+  // reports no user although this device was signed in (the WebView lost
+  // Firebase's own storage) - so the SMS code is asked once per install,
+  // like WhatsApp, not again on some later open.
+  var SESSION_JWT_MAX_AGE_MS = 29 * 24 * 60 * 60 * 1000; // the token itself lives 30 days
+  var SESSION_JWT_RENEW_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+  function loadRememberedSession() {
+    try {
+      var cached = JSON.parse(localStorage.getItem(SESSION_JWT_CACHE_KEY));
+      if (!cached || !cached.phone || !cached.token || !cached.userId || !cached.mintedAt) return null;
+      if (Date.now() - cached.mintedAt > SESSION_JWT_MAX_AGE_MS) return null;
+      return cached;
+    } catch (e) { return null; }
+  }
+  // Trade a still-valid session token for a fresh 30-day one (no Firebase
+  // needed), so a phone opened at least once a month never expires.
+  var renewingSessionJwt = false;
+  function renewSessionJwtIfOld(cached) {
+    if (!cached || renewingSessionJwt || !supabaseClient || !supabaseClient.functions) return;
+    if (Date.now() - cached.mintedAt < SESSION_JWT_RENEW_AFTER_MS) return;
+    renewingSessionJwt = true;
+    Promise.resolve(supabaseClient.functions.invoke("mint-session-token", { body: { sessionToken: cached.token } }))
+      .then(function (result) {
+        renewingSessionJwt = false;
+        var d = result && result.data;
+        if (!d || !d.token || (d.userId && d.userId !== cached.userId)) return;
+        applySessionToken(d.token);
+        saveCachedSessionJwt(cached.phone, d.token, cached.userId);
+      }, function () { renewingSessionJwt = false; });
+  }
   function clearCachedSessionJwt() {
     try { localStorage.removeItem(SESSION_JWT_CACHE_KEY); } catch (e) {}
   }
@@ -669,6 +699,7 @@
     if (cached) {
       applySessionToken(cached.token);
       showApp(firebaseUser.phoneNumber, cached.userId);
+      renewSessionJwtIfOld(cached);
       return;
     }
     pendingFirebaseUserForToken = firebaseUser;
@@ -700,7 +731,15 @@
           });
         }
       } else {
-        showAuthGate();
+        var remembered = !pendingConfirmationResult && loadRememberedSession();
+        if (remembered && supabaseClient.functions) {
+          applySessionToken(remembered.token);
+          showApp(remembered.phone, remembered.userId);
+          reportAppError("auth", "firebase signed-out; resumed remembered session");
+          renewSessionJwtIfOld(remembered);
+        } else {
+          showAuthGate();
+        }
       }
     });
 
