@@ -382,7 +382,8 @@
       var target = e.target;
       if (state.menuOpen || state.searchOpen || e.touches.length !== 1 ||
           target.closest(".sheets-bar") || target.closest(".menu-panel") ||
-          target.closest(".search-panel") || target.closest("input") || target.closest("textarea")) {
+          target.closest(".search-panel") || target.closest("textarea") ||
+          (target.closest("input") && !target.closest("#dateInput"))) {
         tracking = false;
         return;
       }
@@ -407,15 +408,29 @@
       var dx = touch.clientX - startX;
       var dy = touch.clientY - startY;
       var elapsed = Date.now() - startTime;
-      if (elapsed < 800 && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      // the date row is short and a finger's path across it slants: a
+      // shorter, slower and less straight swipe still counts there
+      var minDx = zone === "date" ? 35 : 60;
+      var maxTime = zone === "date" ? 1200 : 800;
+      var ratio = zone === "date" ? 1.1 : 1.5;
+      if (elapsed < maxTime && Math.abs(dx) > minDx && Math.abs(dx) > Math.abs(dy) * ratio) {
         if (zone === "date") {
           var swipedDate = clampViewDate(addDaysToISO(state.viewDate, dx < 0 ? -1 : 1));
           // A diary log is a record of a day that already happened - never
           // let swiping push it into the future (matches the old dedicated
           // site-log swipe's own guard, now merged into this one handler).
           if (state.viewMode === "diary" && swipedDate > todayISO()) return;
+          if (swipedDate === state.viewDate) return;
           state.viewDate = swipedDate;
           render();
+          // the date slides in from the side it was swiped from
+          var area = document.querySelector(".notebook-head .date-click-area");
+          if (area) {
+            area.classList.remove("date-swipe-from-left", "date-swipe-from-right");
+            void area.offsetWidth;
+            area.classList.add(dx < 0 ? "date-swipe-from-right" : "date-swipe-from-left");
+          }
+          if (navigator.vibrate) try { navigator.vibrate(8); } catch (err) {}
         } else if (zone === "sheet") {
           switchSheetBySwipe(dx < 0 ? -1 : 1);
         }

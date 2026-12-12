@@ -196,6 +196,21 @@
   }
   officeGroupMembersPickContactsBtn.addEventListener("click", pickContactsForOfficeGroupMembers);
 
+  // phone numbers picked from the contacts (one at a time in the native
+  // app, several at once in the browser's picker)
+  function pickPhonesFromContacts() {
+    if (!contactPickerSupported) return Promise.resolve([]);
+    if (capacitorContactsAvailable) {
+      return pickOneNativeContact().then(function (picked) {
+        var phone = picked && normalizePhoneDigits(picked.tel);
+        return phone ? [phone] : [];
+      }, function () { return []; });
+    }
+    return navigator.contacts.select(["tel"], { multiple: true }).then(function (contacts) {
+      return contacts.map(function (c) { return normalizePhoneDigits((c.tel && c.tel[0]) || ""); }).filter(Boolean);
+    }).catch(function () { return []; });
+  }
+
   officeGroupMembersNextBtn.addEventListener("click", function () {
     if (!officeGroupNameInput.value.trim()) { alert(tr("officeGroupNoNameMsg")); officeGroupNameInput.focus(); return; }
     if (!pendingOfficeGroupMembers.length) { alert(tr("officeGroupNoMembersMsg")); return; }
@@ -385,8 +400,8 @@
   }
 
   function addOfficeGroupMember(group, phone, existingMembers) {
-    if (existingMembers.some(function (m) { return m.invited_phone === phone; })) return;
-    insertTolerant("office_group_invites", {
+    if (existingMembers.some(function (m) { return m.invited_phone === phone; })) return Promise.resolve();
+    return insertTolerant("office_group_invites", {
       group_id: group.id,
       role: "member",
       invited_phone: phone,
@@ -449,8 +464,9 @@
         var row = document.createElement("div");
         row.className = "site-log-entry";
         var span = document.createElement("span");
-        span.textContent = m.invited_phone + " - " + officeGroupStatusLabel(m.status);
-        span.dir = "ltr";
+        var contactName = typeof getDeviceContactName === "function" ? getDeviceContactName(m.invited_phone) : "";
+        span.textContent = (contactName ? contactName + " · " : "") + m.invited_phone + " - " + officeGroupStatusLabel(m.status);
+        span.dir = "auto";
         row.appendChild(span);
         var removeBtn = document.createElement("button");
         removeBtn.type = "button";
@@ -485,6 +501,25 @@
       addInput.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); submitAdd(); } });
       addRow.appendChild(addBtn);
       card.appendChild(addRow);
+
+      // more members straight from the phone's contacts
+      if (contactPickerSupported) {
+        var pickBtn = document.createElement("button");
+        pickBtn.type = "button";
+        pickBtn.className = "team-pick-btn office-group-pick-btn";
+        pickBtn.textContent = tr("teamFromContacts");
+        pickBtn.addEventListener("click", function () {
+          pickPhonesFromContacts().then(function (phones) {
+            var fresh = phones.filter(function (p, i) {
+              return p && phones.indexOf(p) === i && !members.some(function (m) { return m.invited_phone === p; });
+            });
+            fresh.reduce(function (chain, phone) {
+              return chain.then(function () { return addOfficeGroupMember(group, phone, members); });
+            }, Promise.resolve());
+          });
+        });
+        card.appendChild(pickBtn);
+      }
 
       officeGroupManageList.appendChild(card);
     });

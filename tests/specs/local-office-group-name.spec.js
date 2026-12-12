@@ -64,3 +64,22 @@ test("an office group is still created before the name columns exist", async ({ 
   await expect.poll(async () => (await rows(page, "office_groups")).length).toBe(1);
   await expect.poll(async () => (await rows(page, "office_group_invites")).length).toBe(2);
 });
+
+test("the manage page adds a member straight from the phone's contacts", async ({ page }) => {
+  await openWithSharedProject(page, { phone: ME, native: true, sheet: { id: "p1", name: "בניין A", members: [ME], tasks: [] } });
+  await createGroup(page, "משרד צפון");
+  await page.locator("#officeGroupHeadOfficeFinishBtn").click();
+  await expect.poll(async () => (await rows(page, "office_group_invites")).length).toBe(2);
+  await page.locator("#menuBtn").click();
+  await page.locator("#officeGroupManageBtn").click();
+  await page.evaluate(() => { window.__pickContact = { name: "יוסי", tel: "052-7654321" }; });
+  await page.locator("#officeGroupManageList .office-group-pick-btn").click();
+  await expect.poll(async () => (await rows(page, "office_group_invites")).map((i) => i.invited_phone)).toContain("+972527654321");
+  const added = (await rows(page, "office_group_invites")).find((i) => i.invited_phone === "+972527654321");
+  expect(added).toMatchObject({ role: "member", status: "pending" });
+  // the same contact again: not added twice
+  await expect(page.locator("#officeGroupManageList")).toContainText("+972527654321");
+  await page.locator("#officeGroupManageList .office-group-pick-btn").click();
+  await page.waitForTimeout(300);
+  expect((await rows(page, "office_group_invites")).filter((i) => i.invited_phone === "+972527654321").length).toBe(1);
+});

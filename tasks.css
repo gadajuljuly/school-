@@ -4230,3 +4230,8 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
    name moved over beside the menu */
 .notebook-weekday { flex: 1; text-align: center; font-family: "Rubik", "Assistant", sans-serif; font-weight: 700; font-size: 1rem; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
 .notebook-head > .notebook-app-name { margin-left: 12px; }
+@keyframes date-swipe-in-r { from { transform: translateX(28px); opacity: 0.2; } to { transform: none; opacity: 1; } }
+@keyframes date-swipe-in-l { from { transform: translateX(-28px); opacity: 0.2; } to { transform: none; opacity: 1; } }
+.date-click-area.date-swipe-from-right { animation: date-swipe-in-r 0.22s ease-out; }
+.date-click-area.date-swipe-from-left { animation: date-swipe-in-l 0.22s ease-out; }
+.office-group-pick-btn { align-self: flex-start; margin-top: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
