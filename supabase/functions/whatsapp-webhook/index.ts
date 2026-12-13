@@ -29,8 +29,11 @@ import { buildContext, bytesToBase64, extractMessages, heardPrefix, israelNow, p
 
 const VERIFY_TOKEN = Deno.env.get("WHATSAPP_VERIFY_TOKEN") || "";
 const APP_SECRET = Deno.env.get("WHATSAPP_APP_SECRET") || "";
-const WA_TOKEN = Deno.env.get("WHATSAPP_TOKEN") || "";
-const PHONE_NUMBER_ID = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID") || "";
+// pasted secrets often carry a stray space, line break or quotes - which
+// made every reply fail ("Failed to construct 'Request'")
+const cleanSecret = (v: string | undefined) => String(v || "").trim().replace(/^["'<]+|["'>]+$/g, "").replace(/\s+/g, "");
+const WA_TOKEN = cleanSecret(Deno.env.get("WHATSAPP_TOKEN"));
+const PHONE_NUMBER_ID = cleanSecret(Deno.env.get("WHATSAPP_PHONE_NUMBER_ID"));
 const SPEECH_KEY = Deno.env.get("GOOGLE_SPEECH_API_KEY") || "";
 const MAX_AUDIO_BYTES = 9 * 1024 * 1024; // the speech service's quick path: up to ~1 minute
 const GRAPH = "https://graph.facebook.com/v21.0";
@@ -47,6 +50,15 @@ const AI_FAILED = "מצטער, לא הצלחתי לעבד את ההודעה כר
 async function sendWhatsApp(to: string, text: string) {
   if (!WA_TOKEN || !PHONE_NUMBER_ID) {
     console.error("whatsapp send skipped: WHATSAPP_TOKEN or WHATSAPP_PHONE_NUMBER_ID not set");
+    return;
+  }
+  // what's wrong with the settings, without ever writing the token itself
+  if (!/^\d+$/.test(PHONE_NUMBER_ID)) {
+    console.error("whatsapp send skipped: WHATSAPP_PHONE_NUMBER_ID should be digits only (it has " + PHONE_NUMBER_ID.length + " characters)");
+    return;
+  }
+  if (/[^\x21-\x7e]/.test(WA_TOKEN)) {
+    console.error("whatsapp send skipped: WHATSAPP_TOKEN has characters a token can't have (Hebrew, spaces...) - set it again, copied exactly");
     return;
   }
   // a refusal (expired token, a number the test number may not write to...)
