@@ -45,12 +45,18 @@ const TOO_LONG = "ההקלטה ארוכה מדי - אני מבין הקלטות 
 const AI_FAILED = "מצטער, לא הצלחתי לעבד את ההודעה כרגע. נסו שוב בעוד דקה.";
 
 async function sendWhatsApp(to: string, text: string) {
-  if (!WA_TOKEN || !PHONE_NUMBER_ID) return;
-  await fetch(`${GRAPH}/${PHONE_NUMBER_ID}/messages`, {
+  if (!WA_TOKEN || !PHONE_NUMBER_ID) {
+    console.error("whatsapp send skipped: WHATSAPP_TOKEN or WHATSAPP_PHONE_NUMBER_ID not set");
+    return;
+  }
+  // a refusal (expired token, a number the test number may not write to...)
+  // is written to the function's logs, so it can be seen and fixed
+  const res = await fetch(`${GRAPH}/${PHONE_NUMBER_ID}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${WA_TOKEN}`, "Content-Type": "application/json" },
     body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: text.slice(0, 4000) } }),
-  }).catch(() => {});
+  }).catch((err) => { console.error("whatsapp send failed:", String(err)); return null; });
+  if (res && !res.ok) console.error("whatsapp send refused:", res.status, (await res.text().catch(() => "")).slice(0, 600));
 }
 
 // the last few turns with this user, for "and also the roller" follow-ups
@@ -137,7 +143,8 @@ async function handle(m: WaMessage) {
     const reply = whatsappReplyText(out.reply, actions.length);
     await finish({ status: actions.length ? "pending" : "answered", reply, actions });
     await sendWhatsApp(m.from, heard + reply);
-  } catch (_err) {
+  } catch (err) {
+    console.error("assistant failed:", (err as Error)?.message || String(err));
     await finish({ status: "failed", reply: AI_FAILED });
     await sendWhatsApp(m.from, AI_FAILED);
   }
