@@ -182,6 +182,21 @@ Deno.serve(async (req) => {
   } catch {
     return new Response("bad json", { status: 400 });
   }
+  // Meta's reports on our replies: one that couldn't be delivered (a number
+  // the test number may not write to, an expired token...) is logged
+  // deno-lint-ignore no-explicit-any
+  for (const entry of ((payload as any)?.entry || [])) {
+    for (const change of entry.changes || []) {
+      for (const st of (change.value && change.value.statuses) || []) {
+        if (st && st.status === "failed") {
+          const e = (st.errors || [])[0] || {};
+          console.error("whatsapp reply not delivered:", e.code, e.title || "", (e.error_data && e.error_data.details) || e.message || "");
+        } else if (st && st.status) {
+          console.log("whatsapp reply " + st.status);
+        }
+      }
+    }
+  }
   // answer Meta at once (it retries slow calls); the work goes on after
   const work = Promise.all(extractMessages(payload).map((m) => handle(m).catch(() => {})));
   // deno-lint-ignore no-explicit-any
