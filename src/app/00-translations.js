@@ -1356,5 +1356,10 @@
     dpClosePreview: { he: "סגירה", en: "Close", ar: "إغلاق", ru: "Закрыть" },
     dpPdfMaking: { he: "מכין PDF...", en: "Making the PDF...", ar: "جارٍ إعداد PDF...", ru: "Готовлю PDF..." },
     dpShareHeader: { he: "סידור עבודה ל{weekday} {date}", en: "Work plan for {weekday} {date}", ar: "ترتيب العمل ليوم {weekday} {date}", ru: "План работ на {weekday} {date}" },
+    dpCopyPrevDay: { he: "📋 העתקת סידור מיום קודם", en: "📋 Copy an earlier day's plan", ar: "📋 نسخ ترتيب يوم سابق", ru: "📋 Скопировать план прошлого дня" },
+    dpNoPrevDay: { he: "אין סידור קודם להעתקה", en: "No earlier plan to copy", ar: "لا يوجد ترتيب سابق للنسخ", ru: "Нет предыдущего плана" },
+    dpCopyConfirm: { he: "להעתיק את הסידור של {date}?", en: "Copy the plan of {date}?", ar: "نسخ ترتيب {date}؟", ru: "Скопировать план от {date}?" },
+    dpCopyReplaceConfirm: { he: "להעתיק את הסידור של {date}? פרויקטים שמופיעים בו יוחלפו בסידור שלו.", en: "Copy the plan of {date}? Its projects will be replaced by its plan.", ar: "نسخ ترتيب {date}؟ ستُستبدل مشاريعه بترتيبه.", ru: "Скопировать план от {date}? Его проекты будут заменены." },
+    dpCopied: { he: "הועתק הסידור של {date}", en: "Copied the plan of {date}", ar: "تم نسخ ترتيب {date}", ru: "План от {date} скопирован" },
     dpSaveError: { he: "הסידור לא נשמר. בדוק חיבור.", en: "The plan wasn't saved. Check the connection.", ar: "لم يُحفظ الترتيب. تحقق من الاتصال.", ru: "План не сохранён. Проверьте связь." }
   };

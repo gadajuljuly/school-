@@ -108,3 +108,33 @@ test("PDF: the preview shows the table, share sends a PDF file", async ({ page }
   await page.locator("#dpPreviewClose").click();
   await expect(page.locator("#dpPreview")).toBeHidden();
 });
+
+test("copy the latest earlier day's plan into the day", async ({ page }) => {
+  await openDayPlan(page);
+  const asked = [];
+  page.on("dialog", (d) => asked.push(d.message()));
+  // nothing earlier yet
+  await page.locator("#dpCopyPrev").click();
+  await expect(page.locator(".dp-proj")).toHaveCount(0);
+  expect(asked).toEqual([]);
+  // a plan for the day, then two days on: copy it
+  await addColumn(page, "pB");
+  await cell(page, "crews", "pB").locator(".dp-line").fill("צוות ריצוף");
+  await addLine(page, "surveyors", "pB", "מודד");
+  await addColumn(page, "pA");
+  await cell(page, "crews", "pA").locator(".dp-line").fill("צוות שלד");
+  const day = await page.locator("#dpDateInput").inputValue();
+  await page.locator("#dpNextDay").click();
+  await page.locator("#dpNextDay").click();
+  await expect(page.locator(".dp-proj")).toHaveCount(0);
+  await page.locator("#dpCopyPrev").click();
+  expect(asked).toHaveLength(1);
+  await expect(page.locator(".dp-proj .dp-proj-name")).toHaveText(["וילה B", "בניין A"]);
+  await expect(cell(page, "crews", "pB").locator(".dp-line")).toHaveValue("צוות ריצוף");
+  await expect(cell(page, "surveyors", "pB").locator(".dp-line")).toHaveValue("מודד");
+  const copiedDay = await page.locator("#dpDateInput").inputValue();
+  await expect.poll(async () => (await plansOf(page, "pA")).map((p) => p.date + ":" + p.crews.map((l) => l.text).join())).toEqual([day + ":צוות שלד", copiedDay + ":צוות שלד"]);
+  // the copy is its own: editing it leaves the earlier day as it was
+  await cell(page, "crews", "pA").locator(".dp-line").fill("צוות שלד ב");
+  await expect.poll(async () => (await plansOf(page, "pA")).map((p) => p.crews[0].text)).toEqual(["צוות שלד", "צוות שלד ב"]);
+});

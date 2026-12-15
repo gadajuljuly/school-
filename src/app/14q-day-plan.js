@@ -180,6 +180,11 @@
     dpTableWrap.innerHTML = "";
     dpTableWrap.appendChild(table);
     if (!cols.length) dpTableWrap.appendChild(dpEl("p", "dp-hint", tr("dpHint")));
+    var copy = dpEl("button", "dp-copy-prev", tr("dpCopyPrevDay"));
+    copy.type = "button";
+    copy.id = "dpCopyPrev";
+    copy.addEventListener("click", dpCopyPrevDay);
+    dpTableWrap.appendChild(copy);
   }
   // the row's name with its icon - the app's own (the diary's workers,
   // tools and contractors)
@@ -260,6 +265,37 @@
     picker.hidden = false;
   }
   document.getElementById("dpPickerCancel").addEventListener("click", function () { document.getElementById("dpPicker").hidden = true; });
+  // ---- copying the latest earlier day that has a plan ------------------------------------------------------------
+  function dpHasLines(plan) {
+    return !!plan && DP_ROWS.some(function (r) { return dpFilled(plan, r.key).length; });
+  }
+  function dpCopyPrevDay() {
+    var from = null;
+    dpSheets().forEach(function (s) {
+      (s.dayPlans || []).forEach(function (p) {
+        if (p.date < dp.date && dpHasLines(p) && (!from || p.date > from)) from = p.date;
+      });
+    });
+    if (!from) { showToast(tr("dpNoPrevDay"), 2500); return; }
+    var replacing = dpColumns().some(function (c) { return dpHasLines(c.plan); });
+    var ask = tr(replacing ? "dpCopyReplaceConfirm" : "dpCopyConfirm").replace("{date}", (typeof weekdayName === "function" ? weekdayName(from) + " " : "") + isoToDisplay(from));
+    if (!confirm(ask)) return;
+    var now = Date.now();
+    dpSheets().forEach(function (s, i) {
+      var src = dpPlanOf(s, from);
+      if (!dpHasLines(src)) return;
+      var plan = { date: dp.date, addedAt: (src.addedAt || now) };
+      DP_ROWS.forEach(function (r) {
+        plan[r.key] = dpFilled(src, r.key).map(function (l) { return { id: uid(), text: l.text }; });
+      });
+      dpTouch(plan);
+      dp.model[s.id] = plan;
+      delete dp.dirty[s.id];
+      dpPersist(s.id, dp.date, plan);
+    });
+    dpRender(true);
+    showToast(tr("dpCopied").replace("{date}", isoToDisplay(from)), 2500);
+  }
   function dpAddColumn(sheet) {
     var plan = { date: dp.date, addedAt: Date.now() };
     DP_ROWS.forEach(function (r) { plan[r.key] = []; });
