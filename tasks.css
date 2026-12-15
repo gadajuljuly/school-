@@ -4235,3 +4235,34 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .date-click-area.date-swipe-from-right { animation: date-swipe-in-r 0.22s ease-out; }
 .date-click-area.date-swipe-from-left { animation: date-swipe-in-l 0.22s ease-out; }
 .office-group-pick-btn { align-self: flex-start; margin-top: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); border-radius: 8px; padding: 6px 10px; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+
+/* 📋 סידור למחר (14q-day-plan.js) */
+.dp-datebar { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 12px 8px; }
+.dp-day-btn { width: 40px; height: 36px; border-radius: 10px; border: 1px solid var(--rule); background: #fff; color: var(--ink); font-size: 1.5rem; line-height: 1; cursor: pointer; }
+.dp-date { position: relative; font-family: "Rubik", "Assistant", sans-serif; font-weight: 800; font-size: 1.05rem; padding: 6px 14px; border-radius: 10px; background: #fff; border: 1px solid var(--rule); cursor: pointer; }
+.dp-date input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.dp-tabs { display: flex; gap: 6px; padding: 0 12px 8px; }
+.dp-tab { flex: 1; padding: 8px; border-radius: 10px; border: 1px solid var(--rule); background: #fff; color: var(--ink); font: inherit; font-weight: 800; cursor: pointer; }
+.dp-tab.on { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.dp-body { flex: 1; overflow-y: auto; padding: 0 12px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
+.dp-body[hidden] { display: none; }
+.dp-summary { display: flex; gap: 8px; flex-wrap: wrap; }
+.dp-chip { padding: 4px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--rule); font-weight: 800; font-size: 0.85rem; }
+.dp-conflict { padding: 6px 10px; border-radius: 10px; background: #fbe4e2; color: #a2342b; font-size: 0.85rem; font-weight: 700; }
+.dp-card { display: flex; flex-direction: column; gap: 3px; text-align: start; width: 100%; border: 1px solid var(--rule); border-radius: 12px; background: #fff; padding: 8px 10px; font: inherit; color: var(--ink); cursor: pointer; }
+.dp-card-empty { background: transparent; border-style: dashed; }
+.dp-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dp-card-name { font-size: 1rem; }
+.dp-card-time { font-size: 0.8rem; font-weight: 700; color: var(--accent); }
+.dp-card-line { font-size: 0.85rem; line-height: 1.35; }
+.dp-muted { color: var(--ink-muted); }
+.dp-body select, .dp-row input { box-sizing: border-box; border: 1px solid var(--rule); border-radius: 8px; padding: 6px 7px; font: inherit; font-size: 0.88rem; font-weight: 700; background: #fff; color: var(--ink); min-width: 0; }
+.dp-body select { width: 100%; }
+.dp-totals { align-self: end; font-weight: 800; color: var(--accent); padding-bottom: 6px; }
+.dp-sec { border: 1px solid var(--rule); border-radius: 12px; background: #fff; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.dp-sec h3 { margin: 0; font-size: 0.95rem; font-weight: 800; color: var(--accent); }
+.dp-rows { display: flex; flex-direction: column; gap: 6px; }
+.dp-row { display: grid; grid-template-columns: minmax(0, 2fr) 58px minmax(0, 1.4fr) 28px; gap: 5px; align-items: center; }
+.dp-x { width: 28px; height: 28px; border: none; border-radius: 50%; background: transparent; color: var(--ink-muted); font-size: 0.9rem; cursor: pointer; }
+.dp-add { align-self: flex-start; padding: 6px 12px; border: 1px dashed var(--accent); border-radius: 10px; background: transparent; color: var(--accent); font: inherit; font-weight: 800; cursor: pointer; }
+.dp-copy { padding: 9px; border: 1px solid var(--rule); border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-weight: 800; cursor: pointer; }

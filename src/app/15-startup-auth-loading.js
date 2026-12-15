@@ -234,6 +234,7 @@
       workHammocks: d.workHammocks || [],
       workGroups: d.workGroups || [],
       rebarOrders: d.rebarOrders || [],
+      dayPlans: d.dayPlans || [],
       workBaseline: d.workBaseline || null,
       sketches: d.sketches || [],
       ended: ended,

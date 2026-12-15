@@ -754,6 +754,7 @@
           workHammocks: privateSheet.workHammocks || [],
           workGroups: privateSheet.workGroups || [],
           rebarOrders: privateSheet.rebarOrders || [],
+          dayPlans: privateSheet.dayPlans || [],
           workBaseline: privateSheet.workBaseline || null,
           sketches: privateSheet.sketches || [],
           ended: privateSheet.ended || false,
