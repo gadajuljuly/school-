@@ -1,6 +1,6 @@
-// 📋 סידור למחר: crews and equipment per project for a day - edited per
-// project, seen across all projects (with the totals and a crew/machine
-// put in two places), copied from the previous one, shared as text.
+// 📋 סידור למחר: one table for the day - rows צוותים / כלים / קבלנים /
+// מודדים, a column per project added with + (picked from the project list),
+// lines added in each cell; kept on the projects; a PDF preview and share.
 const { test, expect } = require("@playwright/test");
 const { openWithSharedProject } = require("./helpers/local-app");
 
@@ -12,88 +12,98 @@ const plansOf = (page, id) => page.evaluate((id) => (window.__backend.tables.sha
 
 async function openDayPlan(page) {
   await page.addInitScript(() => {
-    window.__shared = [];
-    navigator.share = (d) => { window.__shared.push(d.text); return Promise.resolve(); };
+    window.__sharedFiles = [];
+    navigator.canShare = () => true;
+    navigator.share = (d) => { window.__sharedFiles.push((d.files || []).map((f) => f.name + "|" + f.type)); return Promise.resolve(); };
   });
   await openWithSharedProject(page, { phone: ME, sheets: [A, B] });
   await page.locator("#toolboxBtn").click();
   await page.locator("#toolboxDayPlan").click();
   await expect(page.locator("#dayPlanView")).toBeVisible();
 }
-async function fillRow(page, box, i, name, count, note) {
-  const row = page.locator(`${box} .dp-row`).nth(i);
-  await row.locator(".dp-name").fill(name);
-  if (count != null) await row.locator(".dp-count").fill(String(count));
-  if (note) await row.locator(".dp-note").fill(note);
+async function addColumn(page, sheetId) {
+  await page.locator("#dpAddProject").click();
+  await expect(page.locator("#dpPicker")).toBeVisible();
+  await page.locator(`#dpPickerList .dp-pick[data-sheet="${sheetId}"]`).click();
+  await expect(page.locator(`.dp-proj[data-sheet="${sheetId}"]`)).toBeVisible();
+}
+function cell(page, row, sheetId) {
+  return page.locator(`tr[data-row="${row}"] .dp-cell[data-sheet="${sheetId}"]`);
+}
+async function addLine(page, row, sheetId, text) {
+  const c = cell(page, row, sheetId);
+  await c.locator(".dp-add-line").click();
+  await c.locator(".dp-line").last().fill(text);
 }
 
-test("plan a project's day, see all projects with totals and a double booking, share it", async ({ page }) => {
+test("the table: rows, a project column per +, lines in each cell, saved on the project", async ({ page }) => {
   await openDayPlan(page);
   const tomorrow = await page.evaluate(() => {
     const d = new Date(); d.setDate(d.getDate() + 1); if (d.getDay() === 6) d.setDate(d.getDate() + 1);
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   });
   await expect(page.locator("#dpDateInput")).toHaveValue(tomorrow);
-  await expect(page.locator("#dpTabAll")).toHaveClass(/on/);
-  await expect(page.locator("#dpAll .dp-card")).toHaveCount(3); // and the private default project
+  await expect(page.locator(".dp-table tbody .dp-cat .dp-cat-name")).toHaveText(["צוותים", "כלים", "קבלנים", "מודדים"]);
+  await expect(page.locator(".dp-table tbody .dp-cat img")).toHaveCount(3);
+  await expect(page.locator(".dp-proj")).toHaveCount(0);
 
-  // project A
-  await page.locator('#dpAll .dp-card[data-sheet="pA"]').click();
-  await expect(page.locator("#dpProject")).toBeVisible();
-  await expect(page.locator("#dpProjectSelect")).toHaveValue("pA");
-  await page.locator("#dpStart").fill("07:00");
-  await page.locator("#dpAddCrew").click();
-  await fillRow(page, "#dpCrewRows", 0, "צוות שלד", 6, "יציקת תקרה");
-  await page.locator("#dpAddEquip").click();
-  await fillRow(page, "#dpEquipRows", 0, "מנוף של מוחמד", 1);
-  await expect(page.locator("#dpProjectTotals")).toHaveText("👷 6 · 🚜 1");
-  await expect.poll(async () => (await plansOf(page, "pA")).length).toBe(1);
-  const saved = (await plansOf(page, "pA"))[0];
-  expect(saved).toMatchObject({ date: tomorrow, start: "07:00" });
-  expect(saved.crews[0]).toMatchObject({ name: "צוות שלד", count: "6", note: "יציקת תקרה" });
+  // + -> the project list -> a column; the crews cell opens a line
+  await addColumn(page, "pA");
+  await expect(cell(page, "crews", "pA").locator(".dp-line")).toBeFocused();
+  await cell(page, "crews", "pA").locator(".dp-line").fill("צוות שלד - 6");
+  await addLine(page, "crews", "pA", "צוות טפסנות - 4");
+  await addLine(page, "equipment", "pA", "מנוף 30 טון");
+  await addLine(page, "contractors", "pA", "חשמלאי - אבו מוחמד");
+  await addLine(page, "surveyors", "pA", "מודד - סימון צירים");
+  await expect.poll(async () => {
+    const p = (await plansOf(page, "pA"))[0] || {};
+    return [p.date, (p.crews || []).map((l) => l.text), (p.equipment || []).map((l) => l.text), (p.contractors || []).map((l) => l.text), (p.surveyors || []).map((l) => l.text)];
+  }).toEqual([tomorrow, ["צוות שלד - 6", "צוות טפסנות - 4"], ["מנוף 30 טון"], ["חשמלאי - אבו מוחמד"], ["מודד - סימון צירים"]]);
 
-  // project B: the same crane
-  await page.locator("#dpProjectSelect").selectOption("pB");
-  await expect(page.locator("#dpCrewRows .dp-row")).toHaveCount(0);
-  await page.locator("#dpAddEquip").click();
-  await fillRow(page, "#dpEquipRows", 0, "מנוף של מוחמד", 1);
-  await page.locator("#dpAddCrew").click();
-  await fillRow(page, "#dpCrewRows", 0, "פועלים", 3);
-  await expect.poll(async () => (await plansOf(page, "pB")).length).toBe(1);
+  // a second project; an added project isn't offered again
+  await page.locator("#dpAddProject").click();
+  await expect(page.locator('#dpPickerList .dp-pick[data-sheet="pA"]')).toHaveCount(0);
+  await page.locator("#dpPickerCancel").click();
+  await addColumn(page, "pB");
+  await expect(page.locator(".dp-proj .dp-proj-name")).toHaveText(["בניין A", "וילה B"]);
+  await expect(page.locator(".dp-proj").first()).toHaveAttribute("data-sheet", "pA");
 
-  // all projects
-  await page.locator("#dpTabAll").click();
-  await expect(page.locator("#dpAll .dp-summary")).toContainText("9 עובדים");
-  await expect(page.locator("#dpAll .dp-summary")).toContainText("2 כלים");
-  await expect(page.locator("#dpAll .dp-conflict")).toHaveCount(1);
-  await expect(page.locator("#dpAll .dp-conflict")).toContainText("מנוף של מוחמד");
-  await expect(page.locator('#dpAll .dp-card[data-sheet="pA"]')).toContainText("צוות שלד ×6 (יציקת תקרה)");
-  await expect(page.locator('#dpAll .dp-card[data-sheet="pA"]')).toContainText("07:00");
+  // an emptied line goes away
+  await cell(page, "crews", "pA").locator(".dp-line").nth(1).fill("");
+  await page.locator(".dp-cat").first().click();
+  await expect(cell(page, "crews", "pA").locator(".dp-line")).toHaveCount(1);
+  await expect.poll(async () => ((await plansOf(page, "pA"))[0].crews || []).map((l) => l.text)).toEqual(["צוות שלד - 6"]);
 
-  // shared as text
-  await page.locator("#dayPlanShareBtn").click();
-  const text = await page.evaluate(() => window.__shared[0]);
-  expect(text).toContain("בניין A");
-  expect(text).toContain("וילה B");
-  expect(text).toContain("צוות שלד ×6");
-  expect(text).toContain("מנוף של מוחמד");
-
-  // the next day is empty; copying brings the previous one
+  // the next day is empty; back again - the same table
   await page.locator("#dpNextDay").click();
-  await expect(page.locator("#dpAll .dp-card-empty")).toHaveCount(3);
-  await page.locator('#dpAll .dp-card[data-sheet="pA"]').click();
-  await page.locator("#dpCopyPrev").click();
-  await expect(page.locator("#dpCrewRows .dp-name")).toHaveValue("צוות שלד");
-  await expect(page.locator("#dpStart")).toHaveValue("07:00");
-  await expect.poll(async () => (await plansOf(page, "pA")).length).toBe(2);
+  await expect(page.locator(".dp-proj")).toHaveCount(0);
+  await page.locator("#dpPrevDay").click();
+  await expect(page.locator(".dp-proj")).toHaveCount(2);
+  await expect(cell(page, "equipment", "pA").locator(".dp-line")).toHaveValue("מנוף 30 טון");
+
+  // removing a column with lines asks first (the harness answers yes)
+  const asked = [];
+  page.on("dialog", (d) => asked.push(d.message()));
+  await page.locator('.dp-proj[data-sheet="pA"] .dp-col-x').click();
+  await expect(page.locator(".dp-proj")).toHaveCount(1);
+  await expect.poll(async () => (await plansOf(page, "pA")).length).toBe(0);
+  expect(asked).toEqual([expect.stringContaining("בניין A")]);
 });
 
-test("removing every line removes the day's plan", async ({ page }) => {
+test("PDF: the preview shows the table, share sends a PDF file", async ({ page }) => {
   await openDayPlan(page);
-  await page.locator('#dpAll .dp-card[data-sheet="pB"]').click();
-  await page.locator("#dpAddCrew").click();
-  await fillRow(page, "#dpCrewRows", 0, "מודד");
-  await expect.poll(async () => (await plansOf(page, "pB")).length).toBe(1);
-  await page.locator("#dpCrewRows .dp-x").click();
-  await expect.poll(async () => (await plansOf(page, "pB")).length).toBe(0);
+  await addColumn(page, "pA");
+  await cell(page, "crews", "pA").locator(".dp-line").fill("צוות שלד");
+  await addLine(page, "equipment", "pA", "בובקט");
+  await page.locator("#dpPdfPreviewBtn").click();
+  await expect(page.locator("#dpPreview")).toBeVisible();
+  const pdf = page.locator("#dpPreviewPage .dp-pdf");
+  await expect(pdf.locator(".dp-pdf-title")).toContainText("סידור עבודה ל");
+  await expect(pdf.locator(".dp-pdf-table tr").first().locator("th")).toHaveText(["", "בניין A"]);
+  await expect(pdf.locator(".dp-pdf-cat .dp-cat-name")).toHaveText(["צוותים", "כלים", "קבלנים", "מודדים"]);
+  await expect(pdf.locator(".dp-pdf-line")).toHaveText(["צוות שלד", "בובקט"]);
+  await page.locator("#dpPreviewShare").click();
+  await expect.poll(() => page.evaluate(() => window.__sharedFiles), { timeout: 15000 }).toEqual([[expect.stringMatching(/^סידור למחר .*\.pdf\|application\/pdf$/)]]);
+  await page.locator("#dpPreviewClose").click();
+  await expect(page.locator("#dpPreview")).toBeHidden();
 });

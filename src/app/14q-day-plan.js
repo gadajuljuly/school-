@@ -1,23 +1,22 @@
   // ---------------------------------------------------------------------
-  // 📋 סידור למחר (the toolbox): which crews and which equipment go to which
-  // site on a given day (tomorrow by default). Two views of the same data:
-  //  - כל הפרויקטים: the whole day across the projects - each project's
-  //    crews and equipment, the totals, and a warning when the same crew or
-  //    machine was put in two projects;
-  //  - לפי פרויקט: one project's arrangement, edited - its start time, its
-  //    crews (name, how many, a note), its equipment (name, how many, a
-  //    note) and notes, or copied from its previous arrangement.
-  // It doesn't replace the work plan (what is done, when) - it says who and
-  // what is on site. Kept on each project (sheet.dayPlans, one per date),
-  // shared with its members; shared on WhatsApp as text.
+  // 📋 סידור למחר (the toolbox): one table for the day (tomorrow by default).
+  // The rows are צוותים / כלים / קבלנים / מודדים; each column is a project,
+  // added with the + column (picked from the project list) and removed with
+  // its ✕. Each cell is a list of free lines, + adds one. Kept on each
+  // project (sheet.dayPlans, one per date), so every member of a project
+  // sees and edits its column. Shared as a PDF, and previewed as one first.
   // ---------------------------------------------------------------------
   var dayPlanView = document.getElementById("dayPlanView");
-  var dpAllEl = document.getElementById("dpAll");
-  var dpProjectEl = document.getElementById("dpProject");
-  var dpProjectSelect = document.getElementById("dpProjectSelect");
-  var DP_TAB_KEY = "itask-dayplan-tab";
+  var dpTableWrap = document.getElementById("dpTableWrap");
+  var dpPreview = document.getElementById("dpPreview");
   var DP_KEEP_DAYS = 120;
-  var dp = { date: null, tab: "all", sheetId: null, draft: null, saveTimer: null };
+  var DP_ROWS = [
+    { key: "crews", label: "dpCrews", img: "tasks-attendance-icon.webp" },
+    { key: "equipment", label: "dpEquipment", img: "tasks-tools-icon.webp" },
+    { key: "contractors", label: "dpContractors", img: "tasks-contractors-icon.webp" },
+    { key: "surveyors", label: "dpSurveyors", icon: "📐" }
+  ];
+  var dp = { date: null, dirty: {}, saveTimer: null, model: {} };
 
   function dpCopy(x) { return JSON.parse(JSON.stringify(x)); }
   function dpSheets() {
@@ -29,11 +28,19 @@
   function dpPlanOf(sheet, date) {
     return ((sheet && sheet.dayPlans) || []).find(function (p) { return p.date === date; }) || null;
   }
-  function dpEmptyPlan(date) { return { date: date, start: "", crews: [], equipment: [], notes: "" }; }
-  function dpIsEmpty(p) {
-    return !p || (!p.start && !(p.notes || "").trim() && !(p.crews || []).some(dpRowFilled) && !(p.equipment || []).some(dpRowFilled));
+  // a line: {id, text} (the first version had {name, count, note})
+  function dpLineText(r) {
+    if (!r) return "";
+    if (r.text != null) return String(r.text);
+    var n = parseFloat(r.count);
+    return [(r.name || "").trim(), n > 0 ? "×" + n : "", (r.note || "").trim()].filter(Boolean).join(" ");
   }
-  function dpRowFilled(r) { return !!(r && ((r.name || "").trim() || (r.note || "").trim() || r.count)); }
+  function dpLines(plan, key) {
+    return ((plan && plan[key]) || []).map(function (r) { return { id: r.id || uid(), text: dpLineText(r) }; });
+  }
+  function dpFilled(plan, key) {
+    return dpLines(plan, key).filter(function (r) { return r.text.trim(); });
+  }
   // the default day: tomorrow - Sunday when tomorrow is Saturday
   function dpDefaultDate() {
     var d = addDaysToISO(todayISO(), 1);
@@ -41,19 +48,30 @@
     if (new Date(+p[0], +p[1] - 1, +p[2]).getDay() === 6) d = addDaysToISO(d, 1);
     return d;
   }
-  function dpNum(v) {
-    var n = parseFloat(String(v == null ? "" : v).replace(",", "."));
-    return isFinite(n) && n > 0 ? n : 0;
+  function dpEl(tag, cls, text) {
+    var el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (text != null) el.textContent = text;
+    return el;
+  }
+  // the day's columns: the projects with a plan for it, in the order added
+  // (dp.model: the day's plans being edited, one per project - saving
+  // replaces the plan objects on the projects, so the table keeps its own)
+  function dpColumns() {
+    return dpSheets().map(function (s) { return { sheet: s, plan: dp.model[s.id] }; })
+      .filter(function (c) { return c.plan; })
+      .sort(function (a, b) { return (a.plan.addedAt || 0) - (b.plan.addedAt || 0); });
   }
 
   // ---- saving ---------------------------------------------------------------------------------------
-  function dpPersist(sheetId, plan) {
+  // plan null = the column removed
+  function dpPersist(sheetId, date, plan) {
     var sheet = dpSheet(sheetId);
     if (!sheet) return Promise.resolve();
     var oldest = addDaysToISO(todayISO(), -DP_KEEP_DAYS);
     var mutate = function (list) {
-      list = (list || []).filter(function (p) { return p.date !== plan.date && p.date >= oldest; });
-      if (!dpIsEmpty(plan)) list.push(dpCopy(plan));
+      list = (list || []).filter(function (p) { return p.date !== date && p.date >= oldest; });
+      if (plan) list.push(dpCopy(plan));
       list.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
       return list;
     };
@@ -69,18 +87,24 @@
       showToast(tr("dpSaveError"), 3500);
     });
   }
-  function dpSaveSoon() {
+  function dpTouch(plan) {
+    plan.updatedAt = Date.now();
+    plan.by = myPhoneNumber || null;
+  }
+  function dpSaveSoon(sheetId) {
+    dp.dirty[sheetId] = true;
     clearTimeout(dp.saveTimer);
-    dp.saveTimer = setTimeout(dpSaveNow, 800);
-    dpRenderTotals();
+    dp.saveTimer = setTimeout(dpSaveNow, 700);
   }
   function dpSaveNow() {
     clearTimeout(dp.saveTimer);
     dp.saveTimer = null;
-    if (!dp.draft || !dp.sheetId) return Promise.resolve();
-    dp.draft.updatedAt = Date.now();
-    dp.draft.by = myPhoneNumber || null;
-    return dpPersist(dp.sheetId, dp.draft);
+    var ids = Object.keys(dp.dirty);
+    dp.dirty = {};
+    return Promise.all(ids.map(function (id) {
+      var plan = dp.model[id];
+      return plan ? dpPersist(id, dp.date, plan) : Promise.resolve();
+    }));
   }
 
   // ---- the day ----------------------------------------------------------------------------------------
@@ -92,10 +116,9 @@
   function dpSetDate(date) {
     if (!date || date === dp.date) return;
     var pending = dp.saveTimer ? dpSaveNow() : Promise.resolve();
-    dp.date = date;
-    dpRenderDate();
     pending.then(function () {
-      dpLoadDraft();
+      dp.date = date;
+      dpRenderDate();
       dpRender();
     });
   }
@@ -103,48 +126,21 @@
   document.getElementById("dpNextDay").addEventListener("click", function () { dpSetDate(addDaysToISO(dp.date, 1)); });
   document.getElementById("dpDateInput").addEventListener("change", function () { dpSetDate(this.value); });
 
-  // ---- the tabs -----------------------------------------------------------------------------------------
-  function dpSetTab(tab) {
-    if (dp.saveTimer) dpSaveNow();
-    dp.tab = tab;
-    try { localStorage.setItem(DP_TAB_KEY, tab); } catch (e) {}
-    dpRender();
-  }
-  document.getElementById("dpTabAll").addEventListener("click", function () { dpSetTab("all"); });
-  document.getElementById("dpTabProject").addEventListener("click", function () { dpLoadDraft(); dpSetTab("project"); });
-
-  function dpRender() {
-    document.getElementById("dpTabAll").classList.toggle("on", dp.tab === "all");
-    document.getElementById("dpTabProject").classList.toggle("on", dp.tab === "project");
-    dpAllEl.hidden = dp.tab !== "all";
-    dpProjectEl.hidden = dp.tab !== "project";
-    dpFillSuggestions();
-    if (dp.tab === "all") dpRenderAll(); else dpRenderProject();
-  }
-
-  // ---- suggestions: the diary's roles and machines, and every name used before ---------------------------
-  function dpBuiltinCrews() {
-    return SITE_LOG_ATTENDANCE_COLUMNS.map(function (c) { return tr("siteLogCol" + c.charAt(0).toUpperCase() + c.slice(1)); });
-  }
-  function dpBuiltinEquip() {
-    return SITE_LOG_TOOLS_COLUMNS.map(function (c) { return tr("siteLogCol" + c.charAt(0).toUpperCase() + c.slice(1)); });
-  }
+  // ---- suggestions: every line written before, per row ------------------------------------------------
   function dpFillSuggestions() {
-    var used = { crews: {}, equipment: {} };
+    var used = {};
+    DP_ROWS.forEach(function (r) { used[r.key] = {}; });
     dpSheets().forEach(function (s) {
       (s.dayPlans || []).forEach(function (p) {
-        ["crews", "equipment"].forEach(function (k) {
-          (p[k] || []).forEach(function (r) { var n = (r.name || "").trim(); if (n) used[k][n] = true; });
+        DP_ROWS.forEach(function (r) {
+          dpFilled(p, r.key).forEach(function (l) { used[r.key][l.text.trim()] = true; });
         });
       });
     });
-    [["dpCrewNames", dpBuiltinCrews(), used.crews], ["dpEquipNames", dpBuiltinEquip(), used.equipment]].forEach(function (x) {
-      var list = document.getElementById(x[0]);
+    DP_ROWS.forEach(function (r) {
+      var list = document.getElementById("dpNames-" + r.key);
       list.innerHTML = "";
-      var seen = {};
-      Object.keys(x[2]).concat(x[1]).forEach(function (n) {
-        if (seen[n]) return;
-        seen[n] = true;
+      Object.keys(used[r.key]).slice(0, 200).forEach(function (n) {
         var o = document.createElement("option");
         o.value = n;
         list.appendChild(o);
@@ -152,269 +148,279 @@
     });
   }
 
-  // ---- כל הפרויקטים ---------------------------------------------------------------------------------------
-  function dpTotals(plans) {
-    var workers = 0, machines = 0;
-    plans.forEach(function (p) {
-      (p.crews || []).forEach(function (r) { if (dpRowFilled(r)) workers += dpNum(r.count) || 1; });
-      (p.equipment || []).forEach(function (r) { if (dpRowFilled(r)) machines += dpNum(r.count) || 1; });
+  // ---- the table ---------------------------------------------------------------------------------------
+  function dpLoadModel() {
+    dp.model = {};
+    dpSheets().forEach(function (s) {
+      var p = dpPlanOf(s, dp.date);
+      if (!p) return;
+      p = dpCopy(p);
+      DP_ROWS.forEach(function (r) { p[r.key] = dpLines(p, r.key); });
+      dp.model[s.id] = p;
     });
-    return { workers: workers, machines: machines };
   }
-  // the same named crew or machine in two projects on the same day (the
-  // generic roles and machine kinds - "פועלים", "מנוף" - aren't one thing)
-  function dpConflicts(entries) {
-    var generic = {};
-    dpBuiltinCrews().concat(dpBuiltinEquip()).forEach(function (n) { generic[n.trim().toLowerCase()] = true; });
-    var seen = {};
-    entries.forEach(function (e) {
-      ["crews", "equipment"].forEach(function (k) {
-        (e.plan[k] || []).forEach(function (r) {
-          var name = (r.name || "").trim();
-          var key = name.toLowerCase();
-          if (!name || generic[key]) return;
-          var slot = seen[k + "|" + key] = seen[k + "|" + key] || { name: name, projects: [] };
-          if (slot.projects.indexOf(e.sheet.name) === -1) slot.projects.push(e.sheet.name);
-        });
-      });
+  function dpRender(keepModel) {
+    if (!keepModel) dpLoadModel();
+    dpFillSuggestions();
+    var cols = dpColumns();
+    var table = dpEl("table", "dp-table");
+    var thead = dpEl("thead");
+    var hr = dpEl("tr");
+    hr.appendChild(dpEl("th", "dp-corner"));
+    cols.forEach(function (c) {
+      var th = dpEl("th", "dp-proj");
+      th.setAttribute("data-sheet", c.sheet.id);
+      var name = dpEl("span", "dp-proj-name", c.sheet.name);
+      var x = dpEl("button", "dp-col-x", "✕");
+      x.type = "button";
+      x.title = tr("dpRemoveColumn");
+      x.addEventListener("click", function () { dpRemoveColumn(c.sheet); });
+      th.appendChild(name);
+      th.appendChild(x);
+      hr.appendChild(th);
     });
-    return Object.keys(seen).map(function (k) { return seen[k]; }).filter(function (s) { return s.projects.length > 1; });
+    var addTh = dpEl("th", "dp-addcol-cell");
+    var add = dpEl("button", "dp-addcol", "+");
+    add.type = "button";
+    add.id = "dpAddProject";
+    add.title = tr("dpAddProject");
+    add.addEventListener("click", dpOpenPicker);
+    addTh.appendChild(add);
+    hr.appendChild(addTh);
+    thead.appendChild(hr);
+    table.appendChild(thead);
+
+    var tbody = dpEl("tbody");
+    DP_ROWS.forEach(function (row) {
+      var tr_ = dpEl("tr");
+      tr_.setAttribute("data-row", row.key);
+      tr_.appendChild(dpCatLabel("th", "dp-cat", row));
+      cols.forEach(function (c) { tr_.appendChild(dpCell(c.sheet, row)); });
+      tr_.appendChild(dpEl("td", "dp-addcol-cell"));
+      tbody.appendChild(tr_);
+    });
+    table.appendChild(tbody);
+    dpTableWrap.innerHTML = "";
+    dpTableWrap.appendChild(table);
+    if (!cols.length) dpTableWrap.appendChild(dpEl("p", "dp-hint", tr("dpHint")));
   }
-  function dpEl(tag, cls, text) {
-    var el = document.createElement(tag);
-    if (cls) el.className = cls;
-    if (text != null) el.textContent = text;
+  // the row's name with its icon - the app's own (the diary's workers,
+  // tools and contractors)
+  function dpCatLabel(tag, cls, row) {
+    var el = dpEl(tag, cls);
+    if (row.img) {
+      var img = document.createElement("img");
+      img.src = row.img;
+      img.alt = "";
+      el.appendChild(img);
+    } else {
+      el.appendChild(dpEl("span", "dp-cat-emoji", row.icon));
+    }
+    el.appendChild(dpEl("span", "dp-cat-name", tr(row.label)));
     return el;
   }
-  function dpRowText(r) {
-    var n = dpNum(r.count);
-    return (r.name || "").trim() + (n ? " ×" + n : "") + ((r.note || "").trim() ? " (" + r.note.trim() + ")" : "");
+  function dpCell(sheet, row) {
+    var td = dpEl("td", "dp-cell");
+    td.setAttribute("data-sheet", sheet.id);
+    var plan = dp.model[sheet.id];
+    plan[row.key].forEach(function (line) { td.appendChild(dpLineInput(sheet, plan, row, line)); });
+    var add = dpEl("button", "dp-add-line", "+");
+    add.type = "button";
+    add.title = tr("dpAddLine");
+    add.addEventListener("click", function () {
+      var line = { id: uid(), text: "" };
+      plan[row.key].push(line);
+      var input = dpLineInput(sheet, plan, row, line);
+      td.insertBefore(input, add);
+      input.focus();
+    });
+    td.appendChild(add);
+    return td;
   }
-  function dpRenderAll() {
-    dpAllEl.innerHTML = "";
-    var sheets = dpSheets();
-    if (!sheets.length) { dpAllEl.appendChild(dpEl("div", "library-empty", tr("dpNoProjects"))); return; }
-    var entries = sheets.map(function (s) { return { sheet: s, plan: dpPlanOf(s, dp.date) }; });
-    var planned = entries.filter(function (e) { return e.plan && !dpIsEmpty(e.plan); });
-    var t = dpTotals(planned.map(function (e) { return e.plan; }));
-    var sum = dpEl("div", "dp-summary");
-    sum.appendChild(dpEl("span", "dp-chip", "👷 " + tr("dpWorkersTotal").replace("{n}", t.workers)));
-    sum.appendChild(dpEl("span", "dp-chip", "🚜 " + tr("dpEquipTotal").replace("{n}", t.machines)));
-    dpAllEl.appendChild(sum);
-    dpConflicts(planned).forEach(function (c) {
-      dpAllEl.appendChild(dpEl("div", "dp-conflict", tr("dpConflict").replace("{name}", c.name).replace("{projects}", c.projects.join(", "))));
+  function dpLineInput(sheet, plan, row, line) {
+    var input = document.createElement("input");
+    input.type = "text";
+    input.className = "dp-line";
+    input.maxLength = 120;
+    input.value = line.text;
+    input.setAttribute("list", "dpNames-" + row.key);
+    input.addEventListener("input", function () {
+      line.text = input.value;
+      dpTouch(plan);
+      dpSaveSoon(sheet.id);
     });
-    // the planned projects first, then the rest
-    planned.concat(entries.filter(function (e) { return planned.indexOf(e) === -1; })).forEach(function (e) {
-      var card = dpEl("button", "dp-card" + (e.plan && !dpIsEmpty(e.plan) ? "" : " dp-card-empty"));
-      card.type = "button";
-      card.setAttribute("data-sheet", e.sheet.id);
-      var head = dpEl("div", "dp-card-head");
-      head.appendChild(dpEl("b", "dp-card-name", e.sheet.name));
-      if (e.plan && e.plan.start) head.appendChild(dpEl("span", "dp-card-time", "🕖 " + e.plan.start));
-      card.appendChild(head);
-      if (!e.plan || dpIsEmpty(e.plan)) {
-        card.appendChild(dpEl("div", "dp-card-line dp-muted", tr("dpEmptyProject")));
-      } else {
-        var crews = (e.plan.crews || []).filter(dpRowFilled);
-        var equip = (e.plan.equipment || []).filter(dpRowFilled);
-        if (crews.length) card.appendChild(dpEl("div", "dp-card-line", "👷 " + crews.map(dpRowText).join(" · ")));
-        if (equip.length) card.appendChild(dpEl("div", "dp-card-line", "🚜 " + equip.map(dpRowText).join(" · ")));
-        if ((e.plan.notes || "").trim()) card.appendChild(dpEl("div", "dp-card-line dp-muted", "📝 " + e.plan.notes.trim()));
-      }
-      card.addEventListener("click", function () {
-        dp.sheetId = e.sheet.id;
-        dpLoadDraft();
-        dpSetTab("project");
-      });
-      dpAllEl.appendChild(card);
+    // an emptied line goes away
+    input.addEventListener("blur", function () {
+      if (input.value.trim()) return;
+      plan[row.key] = plan[row.key].filter(function (l) { return l.id !== line.id; });
+      if (input.parentNode) input.parentNode.removeChild(input);
+      dpTouch(plan);
+      dpSaveSoon(sheet.id);
     });
+    return input;
   }
 
-  // ---- לפי פרויקט ----------------------------------------------------------------------------------------
-  function dpLoadDraft() {
-    var sheets = dpSheets();
-    if (!sheets.some(function (s) { return s.id === dp.sheetId; })) {
-      var active = activeSheet();
-      dp.sheetId = active && sheets.some(function (s) { return s.id === active.id; }) ? active.id : (sheets[0] && sheets[0].id) || null;
-    }
-    var sheet = dpSheet(dp.sheetId);
-    var plan = dpPlanOf(sheet, dp.date);
-    dp.draft = plan ? dpCopy(plan) : dpEmptyPlan(dp.date);
-    dp.draft.crews = dp.draft.crews || [];
-    dp.draft.equipment = dp.draft.equipment || [];
-  }
-  function dpRenderProject() {
-    var sheets = dpSheets();
-    dpProjectSelect.innerHTML = "";
-    sheets.forEach(function (s) {
-      var o = document.createElement("option");
-      o.value = s.id;
-      o.textContent = s.name;
-      dpProjectSelect.appendChild(o);
-    });
-    if (!dp.draft) dpLoadDraft();
-    dpProjectSelect.value = dp.sheetId || "";
-    document.getElementById("dpStart").value = dp.draft.start || "";
-    document.getElementById("dpNotes").value = dp.draft.notes || "";
-    dpRenderRows("crews", document.getElementById("dpCrewRows"), "dpCrewNames", "dpCrewPh");
-    dpRenderRows("equipment", document.getElementById("dpEquipRows"), "dpEquipNames", "dpEquipPh");
-    dpRenderTotals();
-  }
-  function dpRenderTotals() {
-    var el = document.getElementById("dpProjectTotals");
-    if (!dp.draft) { el.textContent = ""; return; }
-    var t = dpTotals([dp.draft]);
-    el.textContent = "👷 " + t.workers + " · 🚜 " + t.machines;
-  }
-  function dpRenderRows(kind, box, listId, phKey) {
-    box.innerHTML = "";
-    dp.draft[kind].forEach(function (r) {
-      var row = dpEl("div", "dp-row");
-      row.setAttribute("data-id", r.id);
-      var name = document.createElement("input");
-      name.type = "text";
-      name.className = "dp-name";
-      name.maxLength = 80;
-      name.setAttribute("list", listId);
-      name.placeholder = tr(phKey);
-      name.value = r.name || "";
-      var count = document.createElement("input");
-      count.type = "number";
-      count.className = "dp-count";
-      count.inputMode = "numeric";
-      count.min = "0";
-      count.step = "1";
-      count.placeholder = tr("dpCountPh");
-      count.value = r.count || "";
-      var note = document.createElement("input");
-      note.type = "text";
-      note.className = "dp-note";
-      note.maxLength = 120;
-      note.placeholder = tr("dpNotePh");
-      note.value = r.note || "";
-      var x = dpEl("button", "dp-x", "✕");
-      x.type = "button";
-      name.addEventListener("input", function () { r.name = name.value; dpSaveSoon(); });
-      count.addEventListener("input", function () { r.count = count.value; dpSaveSoon(); });
-      note.addEventListener("input", function () { r.note = note.value; dpSaveSoon(); });
-      x.addEventListener("click", function () {
-        dp.draft[kind] = dp.draft[kind].filter(function (o) { return o.id !== r.id; });
-        dpRenderRows(kind, box, listId, phKey);
-        dpSaveSoon();
+  // ---- adding / removing a project column -----------------------------------------------------------------
+  function dpOpenPicker() {
+    var picker = document.getElementById("dpPicker");
+    var list = document.getElementById("dpPickerList");
+    list.innerHTML = "";
+    var free = dpSheets().filter(function (s) { return !dp.model[s.id]; });
+    if (!free.length) list.appendChild(dpEl("div", "dp-hint", tr(dpSheets().length ? "dpAllAdded" : "dpNoProjects")));
+    free.forEach(function (s) {
+      var b = dpEl("button", "dp-pick", s.name);
+      b.type = "button";
+      b.setAttribute("data-sheet", s.id);
+      b.addEventListener("click", function () {
+        picker.hidden = true;
+        dpAddColumn(s);
       });
-      row.appendChild(name);
-      row.appendChild(count);
-      row.appendChild(note);
-      row.appendChild(x);
-      box.appendChild(row);
+      list.appendChild(b);
     });
+    picker.hidden = false;
   }
-  function dpAddRow(kind, boxId, listId, phKey) {
-    if (!dp.draft) return;
-    dp.draft[kind].push({ id: uid(), name: "", count: "", note: "" });
-    var box = document.getElementById(boxId);
-    dpRenderRows(kind, box, listId, phKey);
-    var inputs = box.querySelectorAll(".dp-name");
-    if (inputs.length) inputs[inputs.length - 1].focus();
+  document.getElementById("dpPickerCancel").addEventListener("click", function () { document.getElementById("dpPicker").hidden = true; });
+  function dpAddColumn(sheet) {
+    var plan = { date: dp.date, addedAt: Date.now() };
+    DP_ROWS.forEach(function (r) { plan[r.key] = []; });
+    dpTouch(plan);
+    dp.model[sheet.id] = plan;
+    dpPersist(sheet.id, dp.date, plan);
+    dpRender(true);
+    var cell = dpTableWrap.querySelector('tr[data-row="crews"] .dp-cell[data-sheet="' + sheet.id + '"] .dp-add-line');
+    if (cell) {
+      cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+      cell.click();
+    }
   }
-  document.getElementById("dpAddCrew").addEventListener("click", function () { dpAddRow("crews", "dpCrewRows", "dpCrewNames", "dpCrewPh"); });
-  document.getElementById("dpAddEquip").addEventListener("click", function () { dpAddRow("equipment", "dpEquipRows", "dpEquipNames", "dpEquipPh"); });
-  document.getElementById("dpStart").addEventListener("input", function () { if (dp.draft) { dp.draft.start = this.value; dpSaveSoon(); } });
-  document.getElementById("dpNotes").addEventListener("input", function () { if (dp.draft) { dp.draft.notes = this.value; dpSaveSoon(); } });
-  dpProjectSelect.addEventListener("change", function () {
-    var to = dpProjectSelect.value;
-    var pending = dp.saveTimer ? dpSaveNow() : Promise.resolve();
-    pending.then(function () {
-      dp.sheetId = to;
-      dpLoadDraft();
-      dpRenderProject();
-    });
-  });
-  // the project's latest arrangement before this day, copied in
-  document.getElementById("dpCopyPrev").addEventListener("click", function () {
-    var sheet = dpSheet(dp.sheetId);
-    if (!sheet || !dp.draft) return;
-    var prev = (sheet.dayPlans || []).filter(function (p) { return p.date < dp.date && !dpIsEmpty(p); })
-      .sort(function (a, b) { return a.date < b.date ? 1 : -1; })[0];
-    if (!prev) { showToast(tr("dpNoPrev"), 2500); return; }
-    if (!dpIsEmpty(dp.draft) && !confirm(tr("dpReplaceConfirm").replace("{date}", isoToDisplay(prev.date)))) return;
-    var copy = dpCopy(prev);
-    var fresh = function (list) { return (list || []).map(function (r) { return { id: uid(), name: r.name || "", count: r.count || "", note: r.note || "" }; }); };
-    dp.draft = { date: dp.date, start: copy.start || "", crews: fresh(copy.crews), equipment: fresh(copy.equipment), notes: copy.notes || "" };
-    dpRenderProject();
-    dpSaveNow();
-  });
+  function dpRemoveColumn(sheet) {
+    var plan = dp.model[sheet.id];
+    var hasLines = plan && DP_ROWS.some(function (r) { return dpFilled(plan, r.key).length; });
+    if (hasLines && !confirm(tr("dpRemoveConfirm").replace("{name}", sheet.name))) return;
+    delete dp.dirty[sheet.id];
+    delete dp.model[sheet.id];
+    dpPersist(sheet.id, dp.date, null);
+    dpRender(true);
+  }
 
-  // ---- sharing (WhatsApp...) -----------------------------------------------------------------------------------
-  function dpPlanText(sheet, plan) {
-    var lines = ["🏗 " + sheet.name + (plan.start ? " - " + tr("dpStartsAt").replace("{time}", plan.start) : "")];
-    var crews = (plan.crews || []).filter(dpRowFilled);
-    var equip = (plan.equipment || []).filter(dpRowFilled);
-    if (crews.length) {
-      lines.push("👷 " + tr("dpCrews") + ":");
-      crews.forEach(function (r) { lines.push("  • " + dpRowText(r)); });
-    }
-    if (equip.length) {
-      lines.push("🚜 " + tr("dpEquipment") + ":");
-      equip.forEach(function (r) { lines.push("  • " + dpRowText(r)); });
-    }
-    if ((plan.notes || "").trim()) lines.push("📝 " + plan.notes.trim());
-    return lines.join("\n");
-  }
-  function dpShareText() {
+  // ---- PDF: preview and share -----------------------------------------------------------------------------
+  function dpTitleText() {
     var wd = typeof weekdayName === "function" ? weekdayName(dp.date) : "";
-    var head = "📋 " + tr("dpShareHeader").replace("{weekday}", wd).replace("{date}", isoToDisplay(dp.date)).replace(/\s+/g, " ").trim();
-    var parts = [];
-    if (dp.tab === "project") {
-      var sheet = dpSheet(dp.sheetId);
-      if (sheet && dp.draft && !dpIsEmpty(dp.draft)) parts.push(dpPlanText(sheet, dp.draft));
-    } else {
-      dpSheets().forEach(function (s) {
-        var p = dpPlanOf(s, dp.date);
-        if (p && !dpIsEmpty(p)) parts.push(dpPlanText(s, p));
+    return tr("dpShareHeader").replace("{weekday}", wd).replace("{date}", isoToDisplay(dp.date)).replace(/\s+/g, " ").trim();
+  }
+  function dpFileName() { return tr("dpTitle") + " " + isoToFileNameDate(dp.date) + ".pdf"; }
+  function dpWide() { return dpColumns().length > 3; }
+  function dpBuildPdfElement() {
+    var cols = dpColumns();
+    var wrap = dpEl("div", "dp-pdf");
+    wrap.dir = RTL_LANGS[currentLang] ? "rtl" : "ltr";
+    wrap.style.width = (dpWide() ? 1100 : 760) + "px";
+    var head = dpEl("div", "dp-pdf-head");
+    var logo = document.createElement("img");
+    logo.src = "tasks-dayplan-icon.webp";
+    logo.alt = "";
+    head.appendChild(logo);
+    head.appendChild(dpEl("h1", "dp-pdf-title", dpTitleText()));
+    wrap.appendChild(head);
+    var table = dpEl("table", "dp-pdf-table");
+    var hr = dpEl("tr");
+    hr.appendChild(dpEl("th", "dp-pdf-corner"));
+    cols.forEach(function (c) { hr.appendChild(dpEl("th", null, c.sheet.name)); });
+    table.appendChild(hr);
+    DP_ROWS.forEach(function (row) {
+      var r = dpEl("tr");
+      r.appendChild(dpCatLabel("th", "dp-pdf-cat", row));
+      cols.forEach(function (c) {
+        var td = dpEl("td");
+        dpFilled(c.plan, row.key).forEach(function (l) { td.appendChild(dpEl("div", "dp-pdf-line", l.text.trim())); });
+        r.appendChild(td);
       });
-    }
-    return parts.length ? head + "\n\n" + parts.join("\n\n") : "";
+      table.appendChild(r);
+    });
+    wrap.appendChild(table);
+    if (!cols.length) wrap.appendChild(dpEl("p", "dp-hint", tr("dpEmptyDay")));
+    return wrap;
   }
-  function dpShare(text) {
-    if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() &&
-        window.Capacitor.Plugins && window.Capacitor.Plugins.Share) {
-      window.Capacitor.Plugins.Share.share({ title: tr("dpTitle"), text: text }).catch(function () {});
-      return;
-    }
-    if (navigator.share) { navigator.share({ title: tr("dpTitle"), text: text }).catch(function () {}); return; }
-    window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank");
+  function dpPdfBlob() {
+    var ready = (window.html2canvas && window.jspdf) ? Promise.resolve() : Promise.all([
+      window.html2canvas ? Promise.resolve() : loadScriptOnce("vendor/html2canvas.min.js"),
+      window.jspdf ? Promise.resolve() : loadScriptOnce("vendor/jspdf.umd.min.js")
+    ]);
+    return ready.then(function () {
+      var el = dpBuildPdfElement();
+      var holder = dpEl("div");
+      holder.style.cssText = "position:fixed;top:0;left:-99999px;background:#fff;";
+      holder.appendChild(el);
+      document.body.appendChild(holder);
+      return window.html2canvas(el, { scale: 2, backgroundColor: "#ffffff" }).then(function (canvas) {
+        document.body.removeChild(holder);
+        var orientation = dpWide() ? "landscape" : "portrait";
+        var pdf = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: orientation });
+        var pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight();
+        var imgH = canvas.height * pw / canvas.width;
+        var img = canvas.toDataURL("image/jpeg", 0.92);
+        for (var y = 0; y < imgH; y += ph) {
+          if (y > 0) pdf.addPage("a4", orientation);
+          pdf.addImage(img, "JPEG", 0, -y, pw, imgH);
+        }
+        return brandPdf(pdf).then(function () { return pdf.output("blob"); });
+      }, function (err) {
+        if (holder.parentNode) document.body.removeChild(holder);
+        throw err;
+      });
+    });
   }
-  document.getElementById("dayPlanShareBtn").addEventListener("click", function () {
-    var go = function () {
-      var text = dpShareText();
-      if (!text) { showToast(tr("dpEmptyProject"), 2500); return; }
-      dpShare(text);
-    };
-    if (dp.saveTimer) dpSaveNow();
-    go();
-  });
+  function dpSharePdf() {
+    var pending = dp.saveTimer ? dpSaveNow() : Promise.resolve();
+    if (!dpColumns().length) { showToast(tr("dpEmptyDay"), 2500); return; }
+    showToast(tr("dpPdfMaking"), 2000);
+    pending.then(dpPdfBlob).then(function (blob) {
+      attemptShare(blob, dpFileName(), "application/pdf");
+    }).catch(function (err) {
+      console.error("day plan pdf failed:", err);
+      alert(tr("reportPdfError"));
+    });
+  }
+  // the preview: the very page that goes into the PDF, fitted to the screen
+  function dpOpenPreview() {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    var box = document.getElementById("dpPreviewPage");
+    box.innerHTML = "";
+    var el = dpBuildPdfElement();
+    box.appendChild(el);
+    dpPreview.hidden = false;
+    var w = parseFloat(el.style.width);
+    var avail = box.clientWidth || w;
+    var k = Math.min(1, avail / w);
+    el.style.transform = "scale(" + k + ")";
+    el.style.transformOrigin = "top right";
+    box.style.height = Math.ceil(el.offsetHeight * k) + "px";
+  }
+  document.getElementById("dpPdfPreviewBtn").addEventListener("click", dpOpenPreview);
+  document.getElementById("dpPreviewClose").addEventListener("click", function () { dpPreview.hidden = true; });
+  document.getElementById("dpPreviewShare").addEventListener("click", dpSharePdf);
+  document.getElementById("dpPdfShareBtn").addEventListener("click", dpSharePdf);
+  document.getElementById("dayPlanShareBtn").addEventListener("click", dpSharePdf);
 
   // ---- open / close -----------------------------------------------------------------------------------------------
   function openDayPlan() {
-    var saved = null;
-    try { saved = localStorage.getItem(DP_TAB_KEY); } catch (e) {}
-    dp.tab = saved === "project" ? "project" : "all";
     dp.date = dpDefaultDate();
-    var active = activeSheet();
-    dp.sheetId = active ? active.id : null;
+    dp.dirty = {};
+    dpPreview.hidden = true;
+    document.getElementById("dpPicker").hidden = true;
     dpRenderDate();
-    dpLoadDraft();
     dpRender();
     dayPlanView.hidden = false;
   }
   function closeDayPlan() {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     if (dp.saveTimer) dpSaveNow();
     dayPlanView.hidden = true;
-    dp.draft = null;
   }
-  document.getElementById("dayPlanBackBtn").addEventListener("click", closeDayPlan);
+  document.getElementById("dayPlanBackBtn").addEventListener("click", function () {
+    if (!dpPreview.hidden) { dpPreview.hidden = true; return; }
+    closeDayPlan();
+  });
   document.getElementById("toolboxDayPlan").addEventListener("click", function () {
     if (typeof closeToolbox === "function") closeToolbox();
     openDayPlan();
