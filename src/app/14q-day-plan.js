@@ -14,7 +14,7 @@
     { key: "crews", label: "dpCrews", img: "tasks-attendance-icon.webp" },
     { key: "equipment", label: "dpEquipment", img: "tasks-tools-icon.webp" },
     { key: "contractors", label: "dpContractors", img: "tasks-contractors-icon.webp" },
-    { key: "surveyors", label: "dpSurveyors", icon: "📐" }
+    { key: "surveyors", label: "dpSurveyors", img: "tasks-surveyor-icon.webp" }
   ];
   var dp = { date: null, dirty: {}, saveTimer: null, model: {} };
 

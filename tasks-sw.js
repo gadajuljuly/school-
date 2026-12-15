@@ -1,8 +1,8 @@
 // ITASK
 // © 2026 Ahmad Juljoly. All rights reserved.
-var CACHE_NAME = "tasks-app-v597";
+var CACHE_NAME = "tasks-app-v598";
 var CORE_ASSETS = [
-  "./tasks-app.js?v=ee794809e0",
+  "./tasks-app.js?v=6c67935f47",
   "./tasks.css?v=2547b172f9",
   "./tasks.html",
   "./tasks-manifest.json",
@@ -50,7 +50,8 @@ var CORE_ASSETS = [
   "./tasks-measure-icon.webp",
   "./tasks-rebar-icon.webp",
   "./tasks-surplus-icon.webp",
-  "./tasks-dayplan-icon.webp"
+  "./tasks-dayplan-icon.webp",
+  "./tasks-surveyor-icon.webp"
 ];
 
 self.addEventListener("install", function (event) {

@@ -44,7 +44,7 @@ test("the table: rows, a project column per +, lines in each cell, saved on the 
   });
   await expect(page.locator("#dpDateInput")).toHaveValue(tomorrow);
   await expect(page.locator(".dp-table tbody .dp-cat .dp-cat-name")).toHaveText(["צוותים", "כלים", "קבלנים", "מודדים"]);
-  await expect(page.locator(".dp-table tbody .dp-cat img")).toHaveCount(3);
+  await expect(page.locator(".dp-table tbody .dp-cat img")).toHaveCount(4);
   await expect(page.locator(".dp-proj")).toHaveCount(0);
 
   // + -> the project list -> a column; the crews cell opens a line
