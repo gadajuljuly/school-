@@ -90,3 +90,18 @@ test("ticking a task done: the count on the page follows", async ({ page }) => {
   await expect(page.locator("#homeOpenLine")).toContainText("יש לך 3 משימות פתוחות");
   await expect(page.locator("#homeUrgentLine")).toContainText("יש לך 1 משימות דחופות");
 });
+
+test.describe("no location from the phone", () => {
+  test.use({ permissions: [] });
+  test("the weather: tap to type a town - its weather, and it's kept", async ({ page }) => {
+    const town = { name: "טירה", latitude: 32.23, longitude: 34.95 };
+    await openWithSharedProject(page, { phone: ME, sheets: sheets(), home: true, weather: Object.assign({ town }, WEATHER) });
+    await expect(page.locator("#homeWxWords")).toHaveText("מזג האוויר: אין מיקום - לחץ לבחירת יישוב", { timeout: 15000 });
+    page.removeAllListeners("dialog");
+    page.once("dialog", (d) => d.accept("טירה"));
+    await page.locator("#homeWeather").click();
+    await expect(page.locator("#homeWxTemp")).toHaveText("18°");
+    await expect(page.locator("#homeWxMore")).toHaveText("12°–20° · ☂ 40% · טירה");
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("itask-home-town")).name)).toBe("טירה");
+  });
+});

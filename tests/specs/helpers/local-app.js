@@ -106,6 +106,7 @@ async function openLocalApp(page, { native = false, data = null, calendarEvents 
     if (url.startsWith("http://localhost")) return route.continue();
     // the weather (open-meteo), when the test gives an answer
     if (weather && /api\.open-meteo\.com\/v1\/forecast/.test(url)) return route.fulfill({ contentType: "application/json", body: JSON.stringify(weather) });
+    if (weather && weather.town && /geocoding-api\.open-meteo\.com/.test(url)) return route.fulfill({ contentType: "application/json", body: JSON.stringify({ results: [weather.town] }) });
     return route.abort();
   });
   if (native) await page.addInitScript(NATIVE_FAKE);

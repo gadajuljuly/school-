@@ -11,6 +11,7 @@
   var HOME_START_KEY = "itask-home-start";
   var HOME_WEATHER_KEY = "itask-home-weather";
   var HOME_WEATHER_MAX_AGE = 30 * 60000;
+  var HOME_TOWN_KEY = "itask-home-town"; // {name, lat, lon}: when the phone gives no location
   var homeWeather = null; // { at, temp, code, min, max, rainP }
   var homeWeatherLoading = false;
   var homeMeetings = null; // today's count, null: unknown / no calendar
@@ -120,6 +121,7 @@
     var more = [];
     if (w.min != null && w.max != null) more.push(Math.round(w.min) + "°–" + Math.round(w.max) + "°");
     if (w.rainP) more.push("☂ " + w.rainP + "%");
+    if (w.town) more.push(w.town);
     document.getElementById("homeWxMore").textContent = more.join(" · ");
   }
   function homeRefreshWeather(force) {
@@ -128,7 +130,9 @@
     homeWeatherLoading = true;
     if (!homeWeather) renderHomeWeather();
     diaryPhoneLocation().then(function (loc) {
+      if (!loc) loc = homeTown();
       if (!loc) return null;
+      var townName = loc.name || "";
       return fetch("https://api.open-meteo.com/v1/forecast?latitude=" + loc.lat + "&longitude=" + loc.lon +
         "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=1")
         .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
@@ -139,7 +143,8 @@
             at: Date.now(), temp: c.temperature_2m, code: c.weather_code,
             min: d.temperature_2m_min ? d.temperature_2m_min[0] : null,
             max: d.temperature_2m_max ? d.temperature_2m_max[0] : null,
-            rainP: d.precipitation_probability_max ? d.precipitation_probability_max[0] || 0 : 0
+            rainP: d.precipitation_probability_max ? d.precipitation_probability_max[0] || 0 : 0,
+            town: townName
           };
         });
     }).then(function (w) {
@@ -152,7 +157,25 @@
       if (!homeView.hidden) renderHomeWeather();
     });
   }
+  // the town typed in, for when the phone gives no location (the app before
+  // version 37 had no location permission at all)
+  function homeTown() {
+    try { return JSON.parse(localStorage.getItem(HOME_TOWN_KEY) || "null"); } catch (e) { return null; }
+  }
+  function homeAskTown() {
+    var name = window.prompt(tr("homeWxAskTown"), (homeTown() || {}).name || "");
+    if (name == null || !name.trim()) return;
+    fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=he&name=" + encodeURIComponent(name.trim()))
+      .then(function (r) { return r.json(); })
+      .then(function (res) {
+        var g = res && res.results && res.results[0];
+        if (!g) { showToast(tr("homeWxTownNotFound"), 3000); return; }
+        try { localStorage.setItem(HOME_TOWN_KEY, JSON.stringify({ name: g.name, lat: g.latitude, lon: g.longitude })); } catch (e) {}
+        homeRefreshWeather(true);
+      }, function () { showToast(tr("homeWxTownNotFound"), 3000); });
+  }
   document.getElementById("homeWeather").addEventListener("click", function () {
+    if (!homeWeather) { homeAskTown(); return; }
     if (typeof openWeatherTool === "function" && activeSheet()) openWeatherTool();
   });
 
