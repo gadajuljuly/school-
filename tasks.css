@@ -4255,12 +4255,16 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .dp-addcol-cell { background: transparent !important; border-left: none !important; border-bottom: none !important; min-width: 48px; }
 .dp-addcol { width: 40px; height: 40px; border-radius: 50%; border: 2px dashed var(--accent); background: #fff; color: var(--accent); font-size: 1.5rem; font-weight: 800; line-height: 1; cursor: pointer; }
 .dp-cell { display: table-cell; }
-.dp-line { display: block; box-sizing: border-box; width: 100%; margin-bottom: 4px; border: 1px solid var(--rule); border-radius: 7px; padding: 5px 6px; font: inherit; font-size: 0.86rem; font-weight: 700; background: #fff; color: var(--ink); }
+.dp-line-wrap { position: relative; margin-bottom: 4px; }
+.dp-drop { position: absolute; top: 0; bottom: 0; left: 0; width: 28px; border: none; background: transparent; color: var(--accent); font-size: 1rem; cursor: pointer; padding: 0; }
+.dp-line { display: block; box-sizing: border-box; width: 100%; padding-left: 28px !important; border: 1px solid var(--rule); border-radius: 7px; padding: 5px 6px; font: inherit; font-size: 0.86rem; font-weight: 700; background: #fff; color: var(--ink); }
 .dp-add-line { width: 28px; height: 26px; border-radius: 8px; border: 1px dashed var(--accent); background: transparent; color: var(--accent); font-weight: 800; font-size: 1.05rem; line-height: 1; cursor: pointer; }
 .dp-copy-prev { display: block; margin: 12px auto 0; padding: 8px 14px; border-radius: 10px; border: 1px dashed var(--accent); background: transparent; color: var(--accent); font: inherit; font-weight: 800; cursor: pointer; }
 .dp-hint { color: var(--ink-muted); text-align: center; font-size: 0.9rem; padding: 18px 8px; }
 .dp-actions { display: flex; gap: 8px; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
 .dp-act { flex: 1; padding: 10px; border-radius: 12px; border: 1px solid var(--rule); background: #fff; color: var(--ink); font: inherit; font-weight: 800; cursor: pointer; }
+.dp-undo { flex: 0 0 52px; font-size: 1.4rem; line-height: 1; padding: 6px; }
+.dp-undo:disabled { opacity: 0.35; cursor: default; }
 .dp-act-main { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
 .dp-overlay { position: absolute; inset: 0; z-index: 20; background: rgba(30, 28, 24, 0.45); display: flex; align-items: flex-end; justify-content: center; }
 .dp-overlay[hidden] { display: none; }

@@ -1361,5 +1361,8 @@
     dpCopyConfirm: { he: "להעתיק את הסידור של {date}?", en: "Copy the plan of {date}?", ar: "نسخ ترتيب {date}؟", ru: "Скопировать план от {date}?" },
     dpCopyReplaceConfirm: { he: "להעתיק את הסידור של {date}? פרויקטים שמופיעים בו יוחלפו בסידור שלו.", en: "Copy the plan of {date}? Its projects will be replaced by its plan.", ar: "نسخ ترتيب {date}؟ ستُستبدل مشاريعه بترتيبه.", ru: "Скопировать план от {date}? Его проекты будут заменены." },
     dpCopied: { he: "הועתק הסידור של {date}", en: "Copied the plan of {date}", ar: "تم نسخ ترتيب {date}", ru: "План от {date} скопирован" },
+    dpPickFromData: { he: "בחירה מהזנת נתונים", en: "Pick from data entry", ar: "اختيار من إدخال البيانات", ru: "Выбрать из ввода данных" },
+    dpNoData: { he: "אין עדיין שמות בתיקייה הזו בהזנת נתונים", en: "No names in this data entry folder yet", ar: "لا توجد أسماء في هذا المجلد في إدخال البيانات بعد", ru: "В этой папке ввода данных пока нет имён" },
+    dpUndo: { he: "ביטול הפעולה האחרונה", en: "Undo", ar: "تراجع", ru: "Отменить" },
     dpSaveError: { he: "הסידור לא נשמר. בדוק חיבור.", en: "The plan wasn't saved. Check the connection.", ar: "لم يُحفظ الترتيب. تحقق من الاتصال.", ru: "План не сохранён. Проверьте связь." }
   };

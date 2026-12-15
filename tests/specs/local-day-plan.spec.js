@@ -138,3 +138,70 @@ test("copy the latest earlier day's plan into the day", async ({ page }) => {
   await cell(page, "crews", "pA").locator(".dp-line").fill("צוות שלד ב");
   await expect.poll(async () => (await plansOf(page, "pA")).map((p) => p.crews[0].text)).toEqual(["צוות שלד", "צוות שלד ב"]);
 });
+
+test("▾ on a line: a pick from the הזנת נתונים folders of the row", async ({ page }) => {
+  await page.addInitScript(() => { navigator.share = () => Promise.resolve(); });
+  const dir = {
+    workers: [{ id: "w1", name: "אחמד" }], crews: [{ id: "c1", name: "צוות אבו חסן" }],
+    operators: [{ id: "o1", name: "סמיר - מחפר" }], surveyors: [{ id: "s1", name: "מודד יוסי" }]
+  };
+  await openWithSharedProject(page, { phone: ME, sheets: [Object.assign({}, A, { officeDirectory: dir }), B] });
+  await page.locator("#toolboxBtn").click();
+  await page.locator("#toolboxDayPlan").click();
+  await addColumn(page, "pA");
+  // crews: workers + crews
+  const crews = cell(page, "crews", "pA");
+  await crews.locator(".dp-drop").click();
+  await expect(page.locator("#dpPickerTitle")).toHaveText("צוותים");
+  await expect(page.locator("#dpPickerList .dp-pick")).toHaveText(["אחמד", "צוות אבו חסן"]);
+  await page.locator("#dpPickerList .dp-pick", { hasText: "צוות אבו חסן" }).click();
+  await expect(page.locator("#dpPicker")).toBeHidden();
+  await expect(crews.locator(".dp-line")).toHaveValue("צוות אבו חסן");
+  // equipment: operators; surveyors: surveyors
+  await cell(page, "equipment", "pA").locator(".dp-add-line").click();
+  await cell(page, "equipment", "pA").locator(".dp-drop").click();
+  await expect(page.locator("#dpPickerList .dp-pick")).toHaveText(["סמיר - מחפר"]);
+  await page.locator("#dpPickerList .dp-pick").click();
+  await cell(page, "surveyors", "pA").locator(".dp-add-line").click();
+  await cell(page, "surveyors", "pA").locator(".dp-drop").click();
+  await expect(page.locator("#dpPickerList .dp-pick")).toHaveText(["מודד יוסי"]);
+  // cancelled on an empty line: the line goes
+  await page.locator("#dpPickerCancel").click();
+  await expect(cell(page, "surveyors", "pA").locator(".dp-line")).toHaveCount(0);
+  await expect.poll(async () => {
+    const p = (await plansOf(page, "pA"))[0] || {};
+    return [(p.crews || []).map((l) => l.text), (p.equipment || []).map((l) => l.text), (p.surveyors || []).length];
+  }).toEqual([["צוות אבו חסן"], ["סמיר - מחפר"], 0]);
+  // typing still works next to it
+  await cell(page, "crews", "pA").locator(".dp-line").fill("צוות אבו חסן - 5");
+  await expect.poll(async () => (await plansOf(page, "pA"))[0].crews[0].text).toBe("צוות אבו חסן - 5");
+});
+
+test("undo: typing, a removed column, an added column - one step at a time", async ({ page }) => {
+  await openDayPlan(page);
+  await expect(page.locator("#dpUndoBtn")).toBeDisabled();
+  await addColumn(page, "pA");
+  await cell(page, "crews", "pA").locator(".dp-line").fill("צוות שלד");
+  await addLine(page, "equipment", "pA", "מנוף");
+  await page.locator(".dp-cat").first().click();
+  await expect.poll(async () => ((await plansOf(page, "pA"))[0].equipment || []).map((l) => l.text)).toEqual(["מנוף"]);
+  // the column removed, then back
+  await page.locator('.dp-proj[data-sheet="pA"] .dp-col-x').click();
+  await expect(page.locator(".dp-proj")).toHaveCount(0);
+  await expect.poll(async () => (await plansOf(page, "pA")).length).toBe(0);
+  await page.locator("#dpUndoBtn").click();
+  await expect(page.locator(".dp-proj")).toHaveCount(1);
+  await expect(cell(page, "equipment", "pA").locator(".dp-line")).toHaveValue("מנוף");
+  await expect.poll(async () => ((await plansOf(page, "pA"))[0] || {}).crews?.map((l) => l.text)).toEqual(["צוות שלד"]);
+  // the equipment line typed - undone
+  await page.locator("#dpUndoBtn").click();
+  await expect(cell(page, "equipment", "pA").locator(".dp-line")).toHaveCount(0);
+  await expect(cell(page, "crews", "pA").locator(".dp-line")).toHaveValue("צוות שלד");
+  // the crews line typed - undone, then the column added - undone
+  await page.locator("#dpUndoBtn").click();
+  await expect(cell(page, "crews", "pA").locator(".dp-line")).toHaveCount(0);
+  await page.locator("#dpUndoBtn").click();
+  await expect(page.locator(".dp-proj")).toHaveCount(0);
+  await expect(page.locator("#dpUndoBtn")).toBeDisabled();
+  await expect.poll(async () => (await plansOf(page, "pA")).length).toBe(0);
+});

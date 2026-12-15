@@ -11,12 +11,12 @@
   var dpPreview = document.getElementById("dpPreview");
   var DP_KEEP_DAYS = 120;
   var DP_ROWS = [
-    { key: "crews", label: "dpCrews", img: "tasks-attendance-icon.webp" },
-    { key: "equipment", label: "dpEquipment", img: "tasks-tools-icon.webp" },
-    { key: "contractors", label: "dpContractors", img: "tasks-contractors-icon.webp" },
-    { key: "surveyors", label: "dpSurveyors", img: "tasks-surveyor-icon.webp" }
+    { key: "crews", label: "dpCrews", img: "tasks-attendance-icon.webp", folders: ["workers", "crews"] },
+    { key: "equipment", label: "dpEquipment", img: "tasks-tools-icon.webp", folders: ["operators"] },
+    { key: "contractors", label: "dpContractors", img: "tasks-contractors-icon.webp", folders: ["crews"] },
+    { key: "surveyors", label: "dpSurveyors", img: "tasks-surveyor-icon.webp", folders: ["surveyors"] }
   ];
-  var dp = { date: null, dirty: {}, saveTimer: null, model: {} };
+  var dp = { date: null, dirty: {}, saveTimer: null, model: {}, pickingLine: null, undo: [], typingSnap: null };
 
   function dpCopy(x) { return JSON.parse(JSON.stringify(x)); }
   function dpSheets() {
@@ -118,6 +118,7 @@
     var pending = dp.saveTimer ? dpSaveNow() : Promise.resolve();
     pending.then(function () {
       dp.date = date;
+      dpUndoClear();
       dpRenderDate();
       dpRender();
     });
@@ -212,14 +213,16 @@
     add.addEventListener("click", function () {
       var line = { id: uid(), text: "" };
       plan[row.key].push(line);
-      var input = dpLineInput(sheet, plan, row, line);
-      td.insertBefore(input, add);
-      input.focus();
+      var lineEl = dpLineInput(sheet, plan, row, line);
+      td.insertBefore(lineEl, add);
+      lineEl.querySelector(".dp-line").focus();
     });
     td.appendChild(add);
     return td;
   }
+  // a line: the text, and ▾ - a pick from the הזנת נתונים lists
   function dpLineInput(sheet, plan, row, line) {
+    var wrap = dpEl("div", "dp-line-wrap");
     var input = document.createElement("input");
     input.type = "text";
     input.className = "dp-line";
@@ -229,26 +232,89 @@
     input.autocomplete = "off";
     input.setAttribute("autocorrect", "off");
     input.setAttribute("spellcheck", "false");
-    input.addEventListener("input", function () {
-      line.text = input.value;
+    var drop = dpEl("button", "dp-drop", "▾");
+    drop.type = "button";
+    drop.tabIndex = -1;
+    drop.title = tr("dpPickFromData");
+    var setText = function (text) {
+      input.value = text;
+      line.text = text;
       dpTouch(plan);
       dpSaveSoon(sheet.id);
+    };
+    var removeIfEmpty = function () {
+      if (input.value.trim() || dp.pickingLine === line.id) return;
+      plan[row.key] = plan[row.key].filter(function (l) { return l.id !== line.id; });
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      dpTouch(plan);
+      dpSaveSoon(sheet.id);
+    };
+    input.addEventListener("focus", function () { dp.typingSnap = dpSnapshot(); });
+    input.addEventListener("input", function () {
+      if (dp.typingSnap) { dpUndoPush(dp.typingSnap); dp.typingSnap = null; }
+      setText(input.value);
     });
     // an emptied line goes away
-    input.addEventListener("blur", function () {
-      if (input.value.trim()) return;
-      plan[row.key] = plan[row.key].filter(function (l) { return l.id !== line.id; });
-      if (input.parentNode) input.parentNode.removeChild(input);
-      dpTouch(plan);
-      dpSaveSoon(sheet.id);
+    input.addEventListener("blur", removeIfEmpty);
+    // (pressing ▾ doesn't take the focus from the line)
+    drop.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    drop.addEventListener("click", function () {
+      var names = dpDataNames(row);
+      if (!names.length) { showToast(tr("dpNoData"), 3000); return; }
+      dp.pickingLine = line.id;
+      dpOpenList(tr(row.label), names, function (name) {
+        dp.pickingLine = null;
+        if (name != null) { dpUndoPush(); setText(name); }
+        removeIfEmpty();
+      });
     });
-    return input;
+    wrap.appendChild(input);
+    wrap.appendChild(drop);
+    return wrap;
+  }
+  // the names in the row's הזנת נתונים folders - the office's own lists,
+  // and the copies the office handed to the projects
+  function dpDataNames(row) {
+    var names = [], seen = {};
+    var dirs = [data.officeDirectory].concat(allSheets().map(function (s) { return s.officeDirectory; }));
+    (row.folders || []).forEach(function (key) {
+      dirs.forEach(function (dir) {
+        ((dir && dir[key]) || []).forEach(function (e) {
+          var n = String((e && e.name) || "").trim();
+          if (n && !seen[n]) { seen[n] = true; names.push(n); }
+        });
+      });
+    });
+    return names;
   }
 
   // ---- adding / removing a project column -----------------------------------------------------------------
+  // the bottom sheet: pick one of the names (onPick(null) when cancelled)
+  var dpListPick = null;
+  function dpOpenList(title, names, onPick) {
+    var list = document.getElementById("dpPickerList");
+    document.getElementById("dpPickerTitle").textContent = title;
+    list.innerHTML = "";
+    dpListPick = onPick;
+    names.forEach(function (n) {
+      var b = dpEl("button", "dp-pick dp-pick-name", n);
+      b.type = "button";
+      b.addEventListener("click", function () { dpClosePicker(n); });
+      list.appendChild(b);
+    });
+    document.getElementById("dpPicker").hidden = false;
+  }
+  function dpClosePicker(value) {
+    document.getElementById("dpPicker").hidden = true;
+    var cb = dpListPick;
+    dpListPick = null;
+    if (cb) cb(value == null ? null : value);
+  }
   function dpOpenPicker() {
     var picker = document.getElementById("dpPicker");
     var list = document.getElementById("dpPickerList");
+    document.getElementById("dpPickerTitle").textContent = tr("dpPickProject");
+    dpListPick = null;
     list.innerHTML = "";
     var free = dpSheets().filter(function (s) { return !dp.model[s.id]; });
     if (!free.length) list.appendChild(dpEl("div", "dp-hint", tr(dpSheets().length ? "dpAllAdded" : "dpNoProjects")));
@@ -264,7 +330,7 @@
     });
     picker.hidden = false;
   }
-  document.getElementById("dpPickerCancel").addEventListener("click", function () { document.getElementById("dpPicker").hidden = true; });
+  document.getElementById("dpPickerCancel").addEventListener("click", function () { dpClosePicker(null); });
   // ---- copying the latest earlier day that has a plan ------------------------------------------------------------
   function dpHasLines(plan) {
     return !!plan && DP_ROWS.some(function (r) { return dpFilled(plan, r.key).length; });
@@ -280,6 +346,7 @@
     var replacing = dpColumns().some(function (c) { return dpHasLines(c.plan); });
     var ask = tr(replacing ? "dpCopyReplaceConfirm" : "dpCopyConfirm").replace("{date}", (typeof weekdayName === "function" ? weekdayName(from) + " " : "") + isoToDisplay(from));
     if (!confirm(ask)) return;
+    dpUndoPush();
     var now = Date.now();
     dpSheets().forEach(function (s, i) {
       var src = dpPlanOf(s, from);
@@ -297,6 +364,7 @@
     showToast(tr("dpCopied").replace("{date}", isoToDisplay(from)), 2500);
   }
   function dpAddColumn(sheet) {
+    dpUndoPush();
     var plan = { date: dp.date, addedAt: Date.now() };
     DP_ROWS.forEach(function (r) { plan[r.key] = []; });
     dpTouch(plan);
@@ -313,6 +381,7 @@
     var plan = dp.model[sheet.id];
     var hasLines = plan && DP_ROWS.some(function (r) { return dpFilled(plan, r.key).length; });
     if (hasLines && !confirm(tr("dpRemoveConfirm").replace("{name}", sheet.name))) return;
+    dpUndoPush();
     delete dp.dirty[sheet.id];
     delete dp.model[sheet.id];
     dpPersist(sheet.id, dp.date, null);
@@ -431,10 +500,55 @@
   document.getElementById("dayPlanShareBtn").addEventListener("click", dpSharePdf);
 
   // ---- open / close -----------------------------------------------------------------------------------------------
+  // ---- undo: the day's table before each change (typing in a line: once,
+  // from the moment it's tapped) ------------------------------------------------------------------------------
+  var DP_UNDO_MAX = 40;
+  var dpUndoBtn = document.getElementById("dpUndoBtn");
+  function dpSnapshot() {
+    var snap = dpCopy(dp.model);
+    Object.keys(snap).forEach(function (id) {
+      DP_ROWS.forEach(function (r) {
+        snap[id][r.key] = (snap[id][r.key] || []).filter(function (l) { return (l.text || "").trim(); });
+      });
+    });
+    return snap;
+  }
+  function dpUndoPush(snap) {
+    dp.undo.push(snap || dpSnapshot());
+    if (dp.undo.length > DP_UNDO_MAX) dp.undo.shift();
+    dpUndoBtn.disabled = false;
+  }
+  function dpUndoClear() {
+    dp.undo = [];
+    dp.typingSnap = null;
+    dpUndoBtn.disabled = true;
+  }
+  function dpUndo() {
+    if (!dp.undo.length) return;
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    var snap = dp.undo.pop();
+    dp.typingSnap = null;
+    var ids = {};
+    Object.keys(dp.model).concat(Object.keys(snap)).forEach(function (id) { ids[id] = true; });
+    Object.keys(ids).forEach(function (id) {
+      var before = snap[id] || null;
+      delete dp.dirty[id];
+      if (JSON.stringify(before) === JSON.stringify(dp.model[id] || null)) return;
+      if (before) dpTouch(before);
+      dpPersist(id, dp.date, before);
+    });
+    dp.model = snap;
+    dpRender(true);
+    dpUndoBtn.disabled = !dp.undo.length;
+  }
+  dpUndoBtn.addEventListener("mousedown", function (e) { e.preventDefault(); });
+  dpUndoBtn.addEventListener("click", dpUndo);
+
   function openDayPlan() {
     if (typeof brandMarkImage === "function") brandMarkImage().catch(function () {}); // (ready for the PDF)
     dp.date = dpDefaultDate();
     dp.dirty = {};
+    dpUndoClear();
     dpPreview.hidden = true;
     document.getElementById("dpPicker").hidden = true;
     dpRenderDate();
