@@ -1,0 +1,92 @@
+// 🏠 היום שלי: the first tab and the page the app opens on - the day, the
+// date, the weather where the phone is, every task not yet done, the
+// urgent ones, today's meetings (the phone's calendar); a line opens its
+// list, a project's tab the project, the home tab brings it back.
+const { test, expect } = require("@playwright/test");
+const { openWithSharedProject } = require("./helpers/local-app");
+
+test.use({
+  serviceWorkers: "block", viewport: { width: 390, height: 820 },
+  geolocation: { latitude: 32.23, longitude: 34.95 }, permissions: ["geolocation"]
+});
+const ME = "+972500000001";
+const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const WEATHER = { current: { temperature_2m: 18.4, weather_code: 2 }, daily: { temperature_2m_max: [19.6], temperature_2m_min: [11.8], precipitation_probability_max: [40] } };
+
+function sheets() {
+  const d = today();
+  return [
+    { id: "pA", name: "בניין A", members: [ME], tasks: [
+      { id: "a1", text: "להזמין בטון", status: 0, urgent: true, type: "task", date: d },
+      { id: "a2", text: "פיקוח מהנדס", status: 1, urgent: false, type: "task", date: "2026-01-02" },
+      { id: "a3", text: "בוצע כבר", status: 2, urgent: true, type: "task", date: d },
+      { id: "a4", text: "מזכרת", status: 0, type: "note", date: d }
+    ] },
+    { id: "pB", name: "וילה B", members: [ME], tasks: [
+      { id: "b1", text: "אישור תוכניות", status: 0, urgent: true, type: "task", date: "2030-05-01" },
+      { id: "b2", text: "הצעת מחיר", status: 0, urgent: false, type: "task", date: d }
+    ] }
+  ];
+}
+
+test("opens on היום שלי: the day, the weather, open / urgent / meetings; tabs to the projects and back", async ({ page }) => {
+  const start = new Date(); start.setHours(10, 0, 0, 0);
+  const evs = [0, 1, 2].map((i) => ({ id: 900 + i, title: "פגישה " + i, start: start.getTime() + i * 3600000, end: start.getTime() + i * 3600000 + 1800000 }));
+  await openWithSharedProject(page, { phone: ME, sheets: sheets(), home: true, native: true, calendarEvents: evs, weather: WEATHER });
+  const home = page.locator("#homeView");
+  await expect(home).toBeVisible();
+  await expect(page.locator("#homeTab")).toHaveClass(/active/);
+  await expect(page.locator(".sheets-bar .sheet-tab.active")).toHaveCount(1);
+  const weekday = await page.evaluate(() => new Date().toLocaleDateString("he-IL", { weekday: "long" }));
+  await expect(page.locator("#homeDay")).toHaveText(weekday);
+  await expect(page.locator("#homeDate")).toContainText(String(new Date().getFullYear()));
+  // the counts: not done (partial counts, notes don't), urgent, meetings
+  await expect(page.locator("#homeOpenLine")).toContainText("יש לך 4 משימות פתוחות");
+  await expect(page.locator("#homeUrgentLine")).toContainText("יש לך 2 משימות דחופות");
+  await expect(page.locator("#homeMeetLine")).toContainText("יש לך 3 פגישות היום");
+  // the weather where the phone is
+  await expect(page.locator("#homeWxTemp")).toHaveText("18°");
+  await expect(page.locator("#homeWxWords")).not.toHaveText("");
+  await expect(page.locator("#homeWxMore")).toHaveText("12°–20° · ☂ 40%");
+
+  // the open tasks: every project's
+  await page.locator("#homeOpenLine").click();
+  await expect(page.locator("#urgentView")).toBeVisible();
+  await expect(page.locator("#urgentViewTitleEl")).toHaveText("משימות פתוחות");
+  const shown = await page.locator("#urgentBody .urgent-task-text > span").allTextContents();
+  expect(shown.sort()).toEqual(["אישור תוכניות", "הצעת מחיר", "להזמין בטון", "פיקוח מהנדס"].sort());
+  await page.locator("#urgentBackBtn").click();
+  await expect(home).toBeVisible();
+  // the urgent ones
+  await page.locator("#homeUrgentLine").click();
+  await expect(page.locator("#urgentViewTitleEl")).toHaveText("משימות דחופות");
+  expect((await page.locator("#urgentBody .urgent-task-text > span").allTextContents()).sort()).toEqual(["אישור תוכניות", "להזמין בטון"].sort());
+  await page.locator("#urgentBackBtn").click();
+
+  // a project's tab: the project; the home tab: back home
+  await page.locator('.sheet-tab[data-sheet-id="pB"]').click();
+  await expect(home).toBeHidden();
+  await expect(page.locator('.sheet-tab[data-sheet-id="pB"]')).toHaveClass(/active/);
+  await expect(page.locator("#homeTab")).not.toHaveClass(/active/);
+  await expect(page.locator("#sheetTitle")).toContainText("וילה B");
+  await page.locator("#homeTab").click();
+  await expect(home).toBeVisible();
+  await expect(page.locator("#homeTab")).toHaveClass(/active/);
+  // the tab of the project that was open: opens it (no renaming)
+  await page.locator('.sheet-tab[data-sheet-id="pB"]').click();
+  await expect(home).toBeHidden();
+  await expect(page.locator(".sheet-tab-rename-input, #sheetTabRenameInput")).toHaveCount(0);
+});
+
+test("ticking a task done: the count on the page follows", async ({ page }) => {
+  await openWithSharedProject(page, { phone: ME, sheets: sheets(), home: true, weather: WEATHER });
+  await expect(page.locator("#homeOpenLine")).toContainText("יש לך 4 משימות פתוחות");
+  await expect(page.locator("#homeMeetLine")).toBeHidden(); // no phone calendar here
+  await page.locator("#homeUrgentLine").click();
+  const row = page.locator("#urgentBody .morning-task", { hasText: "להזמין בטון" });
+  await row.locator(".morning-mark").click(); // partly
+  await row.locator(".morning-mark").click(); // done
+  await page.locator("#urgentBackBtn").click();
+  await expect(page.locator("#homeOpenLine")).toContainText("יש לך 3 משימות פתוחות");
+  await expect(page.locator("#homeUrgentLine")).toContainText("יש לך 1 משימות דחופות");
+});

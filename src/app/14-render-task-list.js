@@ -109,6 +109,12 @@
 
     tab.addEventListener("click", function () {
       if (longPressJustFired("tab:" + sheet.id)) return; // (its menu is open)
+      if (state.homeOpen) {
+        // from 🏠 היום שלי: the project opens (no renaming on this tap)
+        state.homeOpen = false;
+        if (sheet.id === data.activeSheetId) render(); else selectSheet(sheet.id);
+        return;
+      }
       if (isHeadOfficeSheetTab) {
         selectSheet(sheet.id);
       } else if (sheet.id === data.activeSheetId) {
@@ -233,6 +239,7 @@
     var activeIsShared = !!(active && active.shared);
     sheetsBarPrivate.style.order = activeIsShared ? "0" : "1";
     sheetsBarShared.style.order = activeIsShared ? "1" : "0";
+    if (!viewingArchive && !isHeadOfficeMode) appendHomeTab(activeIsShared ? sheetsBarShared : sheetsBarPrivate);
 
     // the open project's tab in view: when another project is opened - and
     // when its tab moved (renamed, the tabs are in name order: a new
@@ -434,6 +441,7 @@
       }
     }
     wasHeadOfficeModeLastRender = isHeadOfficeMode;
+    if (state.viewMode !== "tasks") state.homeOpen = false;
     var visibleForDate = visibleSheets();
     if (visibleForDate.length && data.activeSheetId !== pendingOpenChatSheetId &&
         !visibleForDate.some(function (s) { return s.id === data.activeSheetId; })) {
@@ -441,6 +449,7 @@
       if (visibleForDate[0].ended && visibleForDate[0].endedDate) state.viewDate = visibleForDate[0].endedDate;
     }
     renderSheetsBar();
+    renderHome();
 
     menuPanel.hidden = !state.menuOpen;
     menuBtn.setAttribute("aria-expanded", String(state.menuOpen));
@@ -896,6 +905,7 @@
   // A tapped notification / link: that project, on the task list (whatever
   // screen was open), on the task's own day when no date came with it.
   function navigateToTaskLink(sheetId, date, taskId, chat) {
+    state.homeOpen = false;
     if (sheetId) data.activeSheetId = sheetId;
     if (!chat && (sheetId || taskId)) showTaskListForLink();
     var sheet = taskId && allSheets().find(function (s) { return s.id === data.activeSheetId; });

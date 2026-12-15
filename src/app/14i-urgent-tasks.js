@@ -11,6 +11,8 @@
   var urgentDotBtn = document.getElementById("urgentDotBtn");
   var urgentCountEl = document.getElementById("urgentCount");
   var urgentTouched = {};
+  // "urgent", or "open": every task not yet done (from 🏠 היום שלי)
+  var urgentMode = "urgent";
 
   function urgentSheets() {
     return allSheets().filter(function (s) { return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID; });
@@ -18,7 +20,8 @@
   function urgentOpenTasks(sheet) {
     return (sheet.tasks || []).filter(function (t) {
       if (t.type === "note" || t.headOfficeVirtual || !(t.text || "").trim()) return false;
-      return (t.urgent && t.status !== 2) || urgentTouched[sheet.id + ":" + t.id];
+      if (urgentTouched[sheet.id + ":" + t.id]) return true;
+      return urgentMode === "open" ? t.status !== 2 : (t.urgent && t.status !== 2);
     }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.createdAt || 0) - (b.createdAt || 0); });
   }
   function urgentCount() {
@@ -36,7 +39,10 @@
     urgentDotBtn.title = tr("urgentDotTitle").replace("{n}", n);
   }
 
-  function openUrgentView() {
+  function openUrgentView(mode) {
+    urgentMode = mode === "open" ? "open" : "urgent";
+    document.getElementById("urgentViewTitleEl").textContent = tr(urgentMode === "open" ? "homeOpenTitle" : "urgentViewTitle");
+    urgentView.classList.toggle("open-mode", urgentMode === "open");
     urgentTouched = {};
     state.menuOpen = false;
     renderUrgentView();
@@ -48,7 +54,7 @@
     urgentTouched = {};
     render();
   }
-  urgentDotBtn.addEventListener("click", openUrgentView);
+  urgentDotBtn.addEventListener("click", function () { openUrgentView("urgent"); });
   document.getElementById("urgentBackBtn").addEventListener("click", closeUrgentView);
 
   function renderUrgentView() {
@@ -102,6 +108,7 @@
         });
         row.appendChild(text);
 
+        if (urgentMode === "open" && !t.urgent) { urgentBody.appendChild(row); return; }
         var dot = document.createElement("button");
         dot.type = "button";
         dot.className = "urgent-unmark";
@@ -120,7 +127,7 @@
     if (!any) {
       var none = document.createElement("p");
       none.className = "morning-ok";
-      none.textContent = tr("urgentNone");
+      none.textContent = tr(urgentMode === "open" ? "homeOpenNone" : "urgentNone");
       urgentBody.appendChild(none);
     }
   }

@@ -4292,3 +4292,29 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .dp-cat-emoji { display: block; font-size: 1.6rem; line-height: 34px; height: 34px; }
 .dp-pdf-cat .dp-cat-emoji { font-size: 1.5rem; }
 .dp-pdf-line + .dp-pdf-line { border-top: 1px dashed #ddd6c8; }
+
+/* 🏠 היום שלי - on the notebook's page, on its lines (36px) */
+.home-view { position: absolute; inset: 20px 22px 4px 44px; z-index: 6; overflow-y: auto; background-image: repeating-linear-gradient(var(--paper) 0, var(--paper) 35px, var(--rule) 35px, var(--rule) 36px); padding: 0 34px 0 0; color: var(--ink); font-family: "Rubik", "Assistant", sans-serif; }
+.home-view[hidden] { display: none; }
+.home-view::before { content: ""; position: absolute; top: 0; bottom: 0; right: 17px; width: 2px; background: var(--margin); opacity: 0.55; pointer-events: none; }
+.home-view > * { position: relative; }
+.home-day { font-size: 1.75rem; font-weight: 800; line-height: 36px; height: 36px; margin-top: 36px; }
+.home-date { font-size: 1.05rem; font-weight: 700; color: var(--ink-muted); line-height: 36px; height: 36px; }
+.home-wx { display: flex; align-items: center; gap: 8px; height: 72px; width: 100%; padding: 0; border: none; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.home-wx-sign { font-size: 2.3rem; line-height: 1; }
+.home-wx-temp { font-size: 1.9rem; font-weight: 800; direction: ltr; }
+.home-wx-text { display: flex; flex-direction: column; font-size: 1.05rem; font-weight: 700; line-height: 1.25; }
+.home-wx-text small { font-size: 0.82rem; color: var(--ink-muted); font-weight: 600; direction: ltr; text-align: end; }
+.home-wx-empty .home-wx-text { color: var(--ink-muted); font-size: 0.95rem; }
+.home-line { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0; border: none; background: transparent; color: var(--ink); font: inherit; font-size: 1.02rem; font-weight: 700; text-align: start; cursor: pointer; }
+.home-line[hidden] { display: none; }
+.home-line-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-n { font-size: 1.25rem; font-weight: 900; color: var(--accent); }
+.home-urgent .home-n { color: #bf4e30; }
+.home-zero .home-n { color: var(--ink-muted); }
+.home-ic { width: 24px; text-align: center; font-size: 1.15rem; flex: none; }
+.home-go { margin-inline-start: auto; color: var(--accent); font-size: 1.3rem; flex: none; }
+/* the project's page under it stays out of sight (its title, the toolbox, the row marks) */
+body.home-open .ruled-body > :not(.home-view) { visibility: hidden; }
+.home-tab .sheet-tab-label { font-weight: 800; }
+.sheets-bar .sheet-tab.home-tab { max-width: none; flex-shrink: 0; }

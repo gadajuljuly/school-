@@ -140,6 +140,15 @@
     calFitAboveFooter();
     calEnsurePermission(function () { calLoadCalendars().then(calLoadAndRender); });
   }
+  // 🏠 היום שלי -> today's meetings: the calendar on today's day
+  function openCalendarToday() {
+    if (!calPlugin) return;
+    calState.anchor = new Date();
+    calState.mode = "day";
+    calView.hidden = false;
+    calFitAboveFooter();
+    calEnsurePermission(function () { calLoadCalendars().then(calLoadAndRender); });
+  }
   // Task long-press -> התראה -> לוח שנה: the calendar opens on today's day
   // view; tapping a time opens the event editor with the task's text, and
   // saving puts the task in the phone's calendar AND sets the task's

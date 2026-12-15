@@ -38,7 +38,7 @@
 <script src="vendor/supabase-js-2.118.0.js"></script>
 <script src="vendor/firebase-app-compat-10.7.1.js"></script>
 <script src="vendor/firebase-auth-compat-10.7.1.js"></script>
-<link rel="stylesheet" href="tasks.css?v=e037d12d2a">
+<link rel="stylesheet" href="tasks.css?v=28b6fbeeb1">
 </head>
 <body>
 <div class="cal-view" id="calView" hidden>
@@ -676,6 +676,18 @@
     </div>
 
     <div class="ruled-body">
+      <div class="home-view" id="homeView" hidden>
+        <div class="home-day" id="homeDay"></div>
+        <div class="home-date" id="homeDate"></div>
+        <button type="button" class="home-wx" id="homeWeather">
+          <span class="home-wx-sign" id="homeWxSign"></span>
+          <span class="home-wx-temp" id="homeWxTemp"></span>
+          <span class="home-wx-text"><span id="homeWxWords"></span><small id="homeWxMore"></small></span>
+        </button>
+        <button type="button" class="home-line" id="homeOpenLine"><span class="home-ic">📋</span><span class="home-line-text"></span><span class="home-go">‹</span></button>
+        <button type="button" class="home-line home-urgent" id="homeUrgentLine"><span class="home-ic">🔴</span><span class="home-line-text"></span><span class="home-go">‹</span></button>
+        <button type="button" class="home-line" id="homeMeetLine" hidden><span class="home-ic">📅</span><span class="home-line-text"></span><span class="home-go">‹</span></button>
+      </div>
       <div class="sheet-title-wrap" id="sheetTitleWrap">
         <button type="button" class="toolbox-btn" id="toolboxBtn" data-i18n-title="toolboxTitle" title="ארגז כלים" aria-haspopup="true" aria-expanded="false"><img src="tasks-toolbox.webp" alt=""></button>
         <div class="toolbox-pop" id="toolboxPop" hidden>
@@ -1665,7 +1677,7 @@
     <div class="report-head">
       <button type="button" class="report-back-btn" id="urgentBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
       <div class="report-head-title">
-        <div data-i18n="urgentViewTitle">משימות דחופות</div>
+        <div id="urgentViewTitleEl" data-i18n="urgentViewTitle">משימות דחופות</div>
         <div class="site-log-header-project" data-i18n="urgentViewSub">מכל הפרויקטים</div>
       </div>
     </div>
@@ -1990,6 +2002,6 @@
 
 </div>
 
-<script src="tasks-app.js?v=87ad06cc7e"></script>
+<script src="tasks-app.js?v=ed0e88ea44"></script>
 </body>
 </html>

@@ -91,7 +91,7 @@ test("the footer's בקרה תקציבית button: for the project's owner and t
   ] });
   const tile = page.locator("#budgetFabBtn");
   const diaryOf = async (name) => {
-    await page.locator(".sheet-tab", { hasText: name }).click();
+    await page.locator(".sheet-tab:not(.home-tab)", { hasText: name }).click();
     await page.locator("#calendarFabBtn").click();
   };
   // the boss's project, before being on the boss's team: no tile

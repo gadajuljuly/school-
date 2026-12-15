@@ -44,6 +44,7 @@
   }
 
   function selectSheet(id) {
+    state.homeOpen = false;
     if (data.activeSheetId === id) return;
     var visible = visibleSheets();
     var oldIndex = visible.findIndex(function (s) { return s.id === data.activeSheetId; });

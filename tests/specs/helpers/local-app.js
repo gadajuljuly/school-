@@ -93,8 +93,10 @@ const NATIVE_FAKE = () => {
   };
 };
 
-async function openLocalApp(page, { native = false, data = null, calendarEvents = null } = {}) {
+async function openLocalApp(page, { native = false, data = null, calendarEvents = null, home = false, weather = null } = {}) {
   page.on("pageerror", (err) => console.log(`[pageerror] ${err}`));
+  // the app opens on 🏠 היום שלי; the tests open on the project unless they ask
+  if (!home) await page.addInitScript(() => { if (localStorage.getItem("itask-home-start") == null) localStorage.setItem("itask-home-start", "0"); });
   // only the app's own files - no Supabase, Firebase or CDNs
   await page.route("**/*", (route) => {
     const url = route.request().url();
@@ -102,6 +104,8 @@ async function openLocalApp(page, { native = false, data = null, calendarEvents 
     // CDNs): the tests run on the fake backend
     if (/\/vendor\/(supabase-js|firebase-)/.test(url)) return route.abort();
     if (url.startsWith("http://localhost")) return route.continue();
+    // the weather (open-meteo), when the test gives an answer
+    if (weather && /api\.open-meteo\.com\/v1\/forecast/.test(url)) return route.fulfill({ contentType: "application/json", body: JSON.stringify(weather) });
     return route.abort();
   });
   if (native) await page.addInitScript(NATIVE_FAKE);
@@ -242,11 +246,11 @@ const FAKE_BACKEND = () => {
 };
 
 // Opens the app offline with the fake backend and one shared project.
-async function openWithSharedProject(page, { phone = "+972500000001", sheet, sheets, native = false, calendarEvents = null }) {
+async function openWithSharedProject(page, { phone = "+972500000001", sheet, sheets, native = false, calendarEvents = null, home = false, weather = null }) {
   sheets = sheets || [sheet];
   await page.addInitScript(() => { window.__itaskTestHooks = (h) => { window.__hooks = h; }; });
   await page.addInitScript(FAKE_BACKEND);
-  await openLocalApp(page, { native, calendarEvents });
+  await openLocalApp(page, { native, calendarEvents, home, weather });
   await page.evaluate(({ phone, sheets }) => {
     const copy = (o) => JSON.parse(JSON.stringify(o));
     window.__backend.tables.shared_projects = sheets.map((sheet) => ({
