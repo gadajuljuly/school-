@@ -4272,7 +4272,7 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .dp-preview-scroll { flex: 1; overflow: auto; padding: 12px; }
 .dp-preview-page { position: relative; width: 100%; overflow: hidden; }
 .dp-preview-page .dp-pdf { position: absolute; top: 0; right: 0; box-shadow: 0 2px 10px rgba(0,0,0,0.35); }
-.dp-pdf { background: #fff; color: #2c2a24; padding: 28px; box-sizing: border-box; font-family: "Assistant", "Rubik", sans-serif; }
+.dp-pdf { position: relative; background: #fff; color: #2c2a24; padding: 46px 28px 28px; box-sizing: border-box; font-family: "Assistant", "Rubik", sans-serif; }
 .dp-pdf-head { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid #2f5d8a; padding-bottom: 10px; margin-bottom: 16px; }
 .dp-pdf-head img { width: 48px; height: 48px; object-fit: contain; }
 .dp-pdf-title { margin: 0; font-size: 1.5rem; font-weight: 800; }
@@ -4282,6 +4282,7 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .dp-pdf-table .dp-pdf-corner { width: 90px; }
 .dp-pdf-cat { background: #eef2f7; color: #2f5d8a; font-weight: 800; width: 90px; }
 .dp-pdf-line { padding: 2px 0; }
+.dp-pdf-brand { position: absolute; left: 15px; top: 13px; height: 23px; }
 .dp-cat img, .dp-pdf-cat img { display: block; width: 34px; height: 34px; object-fit: contain; margin-bottom: 2px; }
 .dp-cat-emoji { display: block; font-size: 1.6rem; line-height: 34px; height: 34px; }
 .dp-pdf-cat .dp-cat-emoji { font-size: 1.5rem; }

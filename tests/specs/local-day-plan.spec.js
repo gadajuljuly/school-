@@ -99,6 +99,7 @@ test("PDF: the preview shows the table, share sends a PDF file", async ({ page }
   await expect(page.locator("#dpPreview")).toBeVisible();
   const pdf = page.locator("#dpPreviewPage .dp-pdf");
   await expect(pdf.locator(".dp-pdf-title")).toContainText("סידור עבודה ל");
+  await expect(pdf.locator("img.dp-pdf-brand")).toHaveAttribute("alt", "ITASK");
   await expect(pdf.locator(".dp-pdf-table tr").first().locator("th")).toHaveText(["", "בניין A"]);
   await expect(pdf.locator(".dp-pdf-cat .dp-cat-name")).toHaveText(["צוותים", "כלים", "קבלנים", "מודדים"]);
   await expect(pdf.locator(".dp-pdf-line")).toHaveText(["צוות שלד", "בובקט"]);

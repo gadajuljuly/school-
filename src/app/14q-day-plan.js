@@ -295,6 +295,16 @@
     var wrap = dpEl("div", "dp-pdf");
     wrap.dir = RTL_LANGS[currentLang] ? "rtl" : "ltr";
     wrap.style.width = (dpWide() ? 1100 : 760) + "px";
+    // the app's mark at the top left, as on its other documents (in the
+    // page itself, so the preview shows it too)
+    if (brandMarkCached) {
+      var mark = document.createElement("img");
+      mark.className = "dp-pdf-brand";
+      mark.src = brandMarkCached.url;
+      mark.alt = "ITASK";
+      mark.style.width = Math.round(23 * brandMarkCached.ratio) + "px";
+      wrap.appendChild(mark);
+    }
     var head = dpEl("div", "dp-pdf-head");
     var logo = document.createElement("img");
     logo.src = "tasks-dayplan-icon.webp";
@@ -327,6 +337,8 @@
       window.jspdf ? Promise.resolve() : loadScriptOnce("vendor/jspdf.umd.min.js")
     ]);
     return ready.then(function () {
+      return brandMarkImage().catch(function () {});
+    }).then(function () {
       var el = dpBuildPdfElement();
       var holder = dpEl("div");
       holder.style.cssText = "position:fixed;top:0;left:-99999px;background:#fff;";
@@ -343,7 +355,7 @@
           if (y > 0) pdf.addPage("a4", orientation);
           pdf.addImage(img, "JPEG", 0, -y, pw, imgH);
         }
-        return brandPdf(pdf).then(function () { return pdf.output("blob"); });
+        return pdf.output("blob");
       }, function (err) {
         if (holder.parentNode) document.body.removeChild(holder);
         throw err;
@@ -384,6 +396,7 @@
 
   // ---- open / close -----------------------------------------------------------------------------------------------
   function openDayPlan() {
+    if (typeof brandMarkImage === "function") brandMarkImage().catch(function () {}); // (ready for the PDF)
     dp.date = dpDefaultDate();
     dp.dirty = {};
     dpPreview.hidden = true;
