@@ -126,28 +126,6 @@
   document.getElementById("dpNextDay").addEventListener("click", function () { dpSetDate(addDaysToISO(dp.date, 1)); });
   document.getElementById("dpDateInput").addEventListener("change", function () { dpSetDate(this.value); });
 
-  // ---- suggestions: every line written before, per row ------------------------------------------------
-  function dpFillSuggestions() {
-    var used = {};
-    DP_ROWS.forEach(function (r) { used[r.key] = {}; });
-    dpSheets().forEach(function (s) {
-      (s.dayPlans || []).forEach(function (p) {
-        DP_ROWS.forEach(function (r) {
-          dpFilled(p, r.key).forEach(function (l) { used[r.key][l.text.trim()] = true; });
-        });
-      });
-    });
-    DP_ROWS.forEach(function (r) {
-      var list = document.getElementById("dpNames-" + r.key);
-      list.innerHTML = "";
-      Object.keys(used[r.key]).slice(0, 200).forEach(function (n) {
-        var o = document.createElement("option");
-        o.value = n;
-        list.appendChild(o);
-      });
-    });
-  }
-
   // ---- the table ---------------------------------------------------------------------------------------
   function dpLoadModel() {
     dp.model = {};
@@ -161,7 +139,6 @@
   }
   function dpRender(keepModel) {
     if (!keepModel) dpLoadModel();
-    dpFillSuggestions();
     var cols = dpColumns();
     var table = dpEl("table", "dp-table");
     var thead = dpEl("thead");
@@ -243,7 +220,10 @@
     input.className = "dp-line";
     input.maxLength = 120;
     input.value = line.text;
-    input.setAttribute("list", "dpNames-" + row.key);
+    // no suggestions while typing - not the app's, not the keyboard's
+    input.autocomplete = "off";
+    input.setAttribute("autocorrect", "off");
+    input.setAttribute("spellcheck", "false");
     input.addEventListener("input", function () {
       line.text = input.value;
       dpTouch(plan);
