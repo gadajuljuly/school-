@@ -4352,6 +4352,9 @@ body.hc-icons-out .notebook-head > *, body.hc-icons-out .notebook-footer > * { v
 @keyframes hc-icons-in { from { transform: translateX(100vw); } to { transform: none; } }
 @keyframes hc-icons-out { from { transform: none; } to { transform: translateX(100vw); } }
 .sheets-bar .sheet-tab.home-tab { max-width: none; flex-shrink: 0; }
+/* the diary's thickness: its pages' edges along the open side and the bottom */
+.home-cover { left: 14px; box-shadow: -1px 1px 0 #f6efdf, -2px 2px 0 #cbbb98, -3px 3px 0 #f6efdf, -4px 4px 0 #cbbb98, -5px 5px 0 #f6efdf, -6px 6px 0 #cbbb98, -7px 7px 0 #f6efdf, -8px 8px 0 #cbbb98, -9px 9px 0 #f6efdf, -10px 10px 0 #cbbb98, -11px 11px 0 #f6efdf, -12px 12px 0 #cbbb98, -13px 13px 0 #a8946e, -14px 15px 6px rgba(50,25,10,.35); }
+.home-cover.hc-opening, .home-cover.hc-closing { box-shadow: none; }
 /* opened off the page / closed over it, on its spine */
 .home-cover.hc-opening { animation: hc-open 0.46s cubic-bezier(0.45, 0.05, 0.55, 0.95) forwards; pointer-events: none; }
 .home-cover.hc-closing { animation: hc-open 0.46s cubic-bezier(0.45, 0.05, 0.55, 0.95) reverse both; pointer-events: none; }

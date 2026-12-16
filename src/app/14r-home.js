@@ -129,8 +129,8 @@
     if (head) homeView.style.top = (head.offsetTop + head.offsetHeight) + "px";
     var foot = document.querySelector(".notebook > .footer-divider") || document.getElementById("notebookFooter");
     var book = homeView.parentElement;
-    if (foot && book && foot.offsetParent) homeView.style.bottom = Math.max(0, book.clientHeight - foot.offsetTop) + "px";
-    else homeView.style.bottom = "0px";
+    if (foot && book && foot.offsetParent) homeView.style.bottom = Math.max(0, book.clientHeight - foot.offsetTop) + 14 + "px"; // room for the pages' edges
+    else homeView.style.bottom = "14px";
     if (typeof updateLiveCalendarIcons === "function") updateLiveCalendarIcons();
     var now = new Date();
     var loc = homeLocale();

@@ -69,7 +69,7 @@ test("opens on היום שלי: the day, the weather, open / urgent / meetings; 
   expect(Math.abs(coverTop - headBottom)).toBeLessThan(2);
   const coverBottom = await home.evaluate((el) => el.getBoundingClientRect().bottom);
   const footTop = await page.locator(".notebook > .footer-divider").evaluate((el) => el.getBoundingClientRect().top);
-  expect(Math.abs(coverBottom - footTop)).toBeLessThan(2);
+  expect(Math.abs(coverBottom + 14 - footTop)).toBeLessThan(2); // above it the pages' edges (the diary's thickness)
   await expect(page.locator(".notebook-head")).toBeVisible();
   await expect(page.locator("#menuBtn")).toBeHidden();
   await expect(page.locator("#dateLabel")).toBeHidden();
