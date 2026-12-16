@@ -4337,12 +4337,18 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .home-urgent-dot { min-width: 26px; height: 26px; padding: 0 4px; box-sizing: border-box; border-radius: 13px; background: #e53935; color: #fff; font: 800 0.85rem/26px "Rubik", "Assistant", sans-serif; text-align: center; text-shadow: none; border: 2px solid #f6e7c8; }
 .home-zero .home-urgent-dot { background: #d9cfc0; color: #6b5e4a; }
 /* the red circle blinks while there are urgent tasks: on the cover and in the top row */
-@keyframes urgent-blink { 0%, 55% { opacity: 1; transform: scale(1); } 75% { opacity: .25; transform: scale(.88); } 100% { opacity: 1; transform: scale(1); } }
-.home-urgent:not(.home-zero) .home-urgent-dot, .urgent-dot-btn.has-urgent { animation: urgent-blink 1.2s ease-in-out infinite; }
+@keyframes urgent-dot-glow { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+.home-urgent:not(.home-zero) .home-urgent-dot, .urgent-dot-btn.has-urgent { animation: urgent-dot-glow 2.8s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .home-urgent .home-urgent-dot, .urgent-dot-btn.has-urgent { animation: none; } }
 .home-cover .home-go { margin-inline-start: auto; font-size: 1.3rem; flex: none; }
 .hc-open { position: absolute; z-index: 1; bottom: 16px; left: 0; right: 22px; text-align: center; font-size: 0.85rem; font-weight: 700; opacity: .85; pointer-events: none; }
 .home-tab .sheet-tab-label { font-weight: 800; }
+/* on the cover the top and bottom rows stay as its frame, empty */
+body.home-open .notebook-head > *, body.home-open .notebook-footer > * { visibility: hidden; }
+body.hc-icons-in .notebook-head > *, body.hc-icons-in .notebook-footer > * { animation: hc-icons-in 0.5s cubic-bezier(0.2, 0.7, 0.3, 1) both; }
+body.hc-icons-out .notebook-head > *, body.hc-icons-out .notebook-footer > * { visibility: visible; animation: hc-icons-out 0.46s ease-in both; }
+@keyframes hc-icons-in { from { transform: translateX(80px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes hc-icons-out { from { transform: none; opacity: 1; } to { transform: translateX(80px); opacity: 0; } }
 .sheets-bar .sheet-tab.home-tab { max-width: none; flex-shrink: 0; }
 /* opened off the page / closed over it, on its spine */
 .home-cover.hc-opening { animation: hc-open 0.46s cubic-bezier(0.45, 0.05, 0.55, 0.95) forwards; pointer-events: none; }

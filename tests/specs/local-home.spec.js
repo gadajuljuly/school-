@@ -63,16 +63,24 @@ test("opens on היום שלי: the day, the weather, open / urgent / meetings; 
   expect((await page.locator("#urgentBody .urgent-task-text > span").allTextContents()).sort()).toEqual(["אישור תוכניות", "להזמין בטון"].sort());
   await page.locator("#urgentBackBtn").click();
 
-  // the cover covers the tabs and the page - the top row with the date stays in view
+  // the cover between the top and bottom rows; both stay, with nothing on them
   const coverTop = await home.evaluate((el) => el.getBoundingClientRect().top);
   const headBottom = await page.locator(".notebook-head").evaluate((el) => el.getBoundingClientRect().bottom);
   expect(Math.abs(coverTop - headBottom)).toBeLessThan(2);
-  await expect(page.locator("#dateLabel")).toBeVisible();
+  const coverBottom = await home.evaluate((el) => el.getBoundingClientRect().bottom);
+  const footTop = await page.locator(".notebook > .footer-divider").evaluate((el) => el.getBoundingClientRect().top);
+  expect(Math.abs(coverBottom - footTop)).toBeLessThan(2);
+  await expect(page.locator(".notebook-head")).toBeVisible();
+  await expect(page.locator("#menuBtn")).toBeHidden();
+  await expect(page.locator("#dateLabel")).toBeHidden();
+  await expect(page.locator("#tasksFabBtn")).toBeHidden();
   await expect(page.locator("#homeYear")).toHaveText(String(new Date().getFullYear()));
   // a tap on the cover: opened on the first project, the cover swinging off
   await page.locator("#homeOpenHint").click({ force: true });
   await expect(home).toHaveClass(/hc-opening/);
+  await expect(page.locator("body")).toHaveClass(/hc-icons-in/); // the icons slide into the rows
   await expect(home).toBeHidden();
+  await expect(page.locator("#menuBtn")).toBeVisible();
   const first = await page.evaluate(() => document.querySelector(".sheet-tab.active").getAttribute("data-sheet-id"));
   expect(first).toBeTruthy(); // the first project in the list (the default private one here)
   await expect(page.locator("#homeTab")).not.toHaveClass(/active/);
@@ -80,7 +88,9 @@ test("opens on היום שלי: the day, the weather, open / urgent / meetings; 
   await page.locator("#homeTab").click();
   await expect(home).toBeVisible();
   await expect(home).toHaveClass(/hc-closing/);
+  await expect(page.locator("body")).toHaveClass(/hc-icons-out/); // and slide out of them
   await expect(home).not.toHaveClass(/hc-closing/);
+  await expect(page.locator("#menuBtn")).toBeHidden();
   await expect(page.locator("#homeTab")).toHaveClass(/active/);
   // the lines still open their lists, not the diary
   await page.locator("#homeUrgentLine").click();

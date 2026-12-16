@@ -48,8 +48,19 @@
       then();
     }, 460);
   }
+  // the icons of the top and bottom rows: slide in from the right as the
+  // cover opens, out to the right as it closes
+  var homeIconsTimer = 0;
+  function homeIcons(cls) {
+    clearTimeout(homeIconsTimer);
+    document.body.classList.remove("hc-icons-in", "hc-icons-out");
+    void document.body.offsetWidth;
+    document.body.classList.add(cls);
+    homeIconsTimer = setTimeout(function () { document.body.classList.remove(cls); }, 520);
+  }
   function turnToHome() {
     if (state.homeOpen || !homeAvailable()) return;
+    homeIcons("hc-icons-out");
     openHome();
     homeAnimate("hc-closing", function () {});
   }
@@ -59,6 +70,7 @@
     data.activeSheetId = sheetId;
     saveData();
     render();
+    homeIcons("hc-icons-in");
     homeAnimate("hc-opening", function () { renderHome(); });
   }
   // a tap on the cover (not on a line): opened on the first project
@@ -112,10 +124,9 @@
     homeView.hidden = !show;
     document.body.classList.toggle("home-open", show);
     if (!show) return;
-    // under the top row (the date and the calendar stay in view)
+    // between the top row and the bottom row (both stay, empty, as its frame)
     var head = document.querySelector(".notebook-head");
     if (head) homeView.style.top = (head.offsetTop + head.offsetHeight) + "px";
-    // above the bottom row (the footer stays in view too)
     var foot = document.querySelector(".notebook > .footer-divider") || document.getElementById("notebookFooter");
     var book = homeView.parentElement;
     if (foot && book && foot.offsetParent) homeView.style.bottom = Math.max(0, book.clientHeight - foot.offsetTop) + "px";
