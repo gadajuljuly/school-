@@ -105,3 +105,37 @@ test.describe("no location from the phone", () => {
     expect(await page.evaluate(() => JSON.parse(localStorage.getItem("itask-home-town")).name)).toBe("טירה");
   });
 });
+
+test.describe("a swipe on the page", () => {
+  test.use({ hasTouch: true });
+  async function swipe(page, selector, dx) {
+    await page.evaluate(({ selector, dx }) => {
+      const el = document.querySelector(selector);
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const t = (cx, cy) => new Touch({ identifier: 1, target: el, clientX: cx, clientY: cy });
+      el.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, touches: [t(x, y)], changedTouches: [t(x, y)] }));
+      el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: [t(x + dx, y + 5)] }));
+    }, { selector, dx });
+  }
+  test("home is the page before the first project: swiped to and from, the page turning", async ({ page }) => {
+    await openWithSharedProject(page, { phone: ME, sheets: sheets(), home: true, weather: WEATHER });
+    await expect(page.locator("#homeView")).toBeVisible();
+    // the next page: the first project
+    await swipe(page, "#homeView", 120);
+    await expect(page.locator(".page-turn-clone")).toHaveCount(1);
+    await expect(page.locator("#homeView")).toBeHidden();
+    await expect(page.locator("#homeTab")).not.toHaveClass(/active/);
+    const firstId = await page.evaluate(() => window.__hooks && document.querySelector(".sheet-tab.active").getAttribute("data-sheet-id"));
+    // nothing before home
+    await swipe(page, "#taskList", -120);
+    await expect(page.locator("#homeView")).toBeVisible();
+    await expect(page.locator("#homeTab")).toHaveClass(/active/);
+    await swipe(page, "#homeView", -120);
+    await expect(page.locator("#homeView")).toBeVisible();
+    // the tabs too turn the page
+    await page.locator('.sheet-tab[data-sheet-id="pB"]').click();
+    await expect(page.locator("#homeView")).toBeHidden();
+    expect(firstId).toBeTruthy();
+  });
+});

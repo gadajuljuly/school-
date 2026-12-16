@@ -4315,6 +4315,6 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .home-ic { width: 24px; text-align: center; font-size: 1.15rem; flex: none; }
 .home-go { margin-inline-start: auto; color: var(--accent); font-size: 1.3rem; flex: none; }
 /* the project's page under it stays out of sight (its title, the toolbox, the row marks) */
-body.home-open .ruled-body > :not(.home-view) { visibility: hidden; }
+body.home-open .ruled-body:not(.page-turn-clone) > :not(.home-view) { visibility: hidden; }
 .home-tab .sheet-tab-label { font-weight: 800; }
 .sheets-bar .sheet-tab.home-tab { max-width: none; flex-shrink: 0; }

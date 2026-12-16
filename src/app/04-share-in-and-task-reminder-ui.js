@@ -366,8 +366,14 @@
 
   function switchSheetBySwipe(direction) {
     var visible = visibleSheets();
+    // 🏠 היום שלי is the page before the first project (14r-home.js)
+    if (state.homeOpen) {
+      if (direction === 1 && visible.length) turnFromHome(visible[0].id);
+      return;
+    }
     var idx = visible.findIndex(function (s) { return s.id === data.activeSheetId; });
     if (idx === -1) return;
+    if (idx === 0 && direction === -1 && homeAvailable()) { turnToHome(); return; }
     var newIdx = idx + direction;
     if (newIdx < 0 || newIdx >= visible.length) return;
     selectSheet(visible[newIdx].id);

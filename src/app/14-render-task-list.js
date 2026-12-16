@@ -110,9 +110,8 @@
     tab.addEventListener("click", function () {
       if (longPressJustFired("tab:" + sheet.id)) return; // (its menu is open)
       if (state.homeOpen) {
-        // from 🏠 היום שלי: the project opens (no renaming on this tap)
-        state.homeOpen = false;
-        if (sheet.id === data.activeSheetId) render(); else selectSheet(sheet.id);
+        // from 🏠 היום שלי: the project opens, the page turning (no renaming on this tap)
+        turnFromHome(sheet.id);
         return;
       }
       if (isHeadOfficeSheetTab) {

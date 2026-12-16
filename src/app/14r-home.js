@@ -30,6 +30,22 @@
     state.menuOpen = false;
     render();
   }
+  function homeAvailable() { return !viewingArchive && !isHeadOfficeMode; }
+  // turning the page, like between the projects' tabs: home comes before the
+  // first project
+  function turnToHome() {
+    if (state.homeOpen || !homeAvailable()) return;
+    animatePageTurn(-1, openHome);
+  }
+  function turnFromHome(sheetId) {
+    if (!sheetId) return;
+    animatePageTurn(1, function () {
+      state.homeOpen = false;
+      data.activeSheetId = sheetId;
+      saveData();
+      render();
+    });
+  }
   function closeHome() {
     if (!state.homeOpen) return;
     state.homeOpen = false;
@@ -58,7 +74,7 @@
     label.className = "sheet-tab-label";
     label.textContent = "🏠 " + tr("homeTitle");
     tab.appendChild(label);
-    tab.addEventListener("click", function () { if (!state.homeOpen) openHome(); });
+    tab.addEventListener("click", turnToHome);
     bar.insertBefore(tab, bar.firstChild);
     if (state.homeOpen) {
       // in view: the bar scrolls to the open project's tab otherwise
@@ -211,11 +227,6 @@
   document.getElementById("homeUrgentLine").addEventListener("click", function () { openUrgentView("urgent"); });
   document.getElementById("homeMeetLine").addEventListener("click", function () {
     if (typeof openCalendarToday === "function") openCalendarToday();
-  });
-
-  // (a swipe on the page doesn't turn it to a project or another day)
-  ["touchstart", "touchmove", "touchend"].forEach(function (ev) {
-    homeView.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true });
   });
 
   // back to the app: the counts and the meetings anew
