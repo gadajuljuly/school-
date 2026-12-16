@@ -4318,7 +4318,7 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .hc-rule { height: 2px; margin: 18px 0 16px; background: rgba(40,30,10,.55); box-shadow: 0 1px 0 rgba(255,215,190,.3); }
 .home-cover .home-day { font-size: 1.75rem; font-weight: 800; line-height: 1.2; text-align: center; }
 .home-cover .home-date { font-size: 1.05rem; font-weight: 700; margin-top: 2px; opacity: .9; text-align: center; }
-.home-cover .home-wx { display: flex; align-items: center; gap: 8px; width: 100%; margin: 14px 0 4px; padding: 4px 0; border: none; background: transparent; font: inherit; text-align: start; cursor: pointer; }
+.home-cover .home-wx { display: flex; align-items: center; gap: 8px; width: 100%; margin: 48px 0 10px; padding: 4px 0; border: none; background: transparent; font: inherit; text-align: start; cursor: pointer; }
 .home-cover .home-wx-sign { font-size: 2.3rem; line-height: 1; color: initial; text-shadow: none; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; filter: saturate(1.35) drop-shadow(0 2px 2px rgba(40,10,0,.45)); }
 .home-cover .home-wx-temp { font-size: 1.9rem; font-weight: 800; direction: ltr; }
 .home-cover .home-wx-text { display: flex; flex-direction: column; font-size: 1.02rem; font-weight: 700; line-height: 1.25; }
