@@ -1,6 +1,7 @@
   // ---------------------------------------------------------------------
-  // 🏠 היום שלי: the first tab, before the projects, and the page the app
-  // opens on. On the notebook's page: the day and the date, the weather
+  // 🏠 היום שלי: the diary's cover (red cloth, as on an old pocket diary)
+  // over the tabs and the page - the top row with the date stays above it -
+  // and what the app opens on; its tab comes before the projects. On it: the day and the date, the weather
   // where the phone is, and three lines - every task not yet done (all the
   // projects), the urgent ones, and today's meetings (the phone's
   // calendar). A line opens its list; a project's tab opens the project.
@@ -33,19 +34,39 @@
   function homeAvailable() { return !viewingArchive && !isHeadOfficeMode; }
   // turning the page, like between the projects' tabs: home comes before the
   // first project
+  // the cover swings on its spine (the right edge): closed over the page, opened off it
+  var homeAnimating = false;
+  function homeAnimate(cls, then) {
+    homeAnimating = true;
+    homeView.hidden = false;
+    homeView.classList.remove("hc-opening", "hc-closing");
+    void homeView.offsetWidth;
+    homeView.classList.add(cls);
+    setTimeout(function () {
+      homeView.classList.remove(cls);
+      homeAnimating = false;
+      then();
+    }, 460);
+  }
   function turnToHome() {
     if (state.homeOpen || !homeAvailable()) return;
-    animatePageTurn(-1, openHome);
+    openHome();
+    homeAnimate("hc-closing", function () {});
   }
   function turnFromHome(sheetId) {
-    if (!sheetId) return;
-    animatePageTurn(1, function () {
-      state.homeOpen = false;
-      data.activeSheetId = sheetId;
-      saveData();
-      render();
-    });
+    if (!sheetId || homeAnimating) return;
+    state.homeOpen = false;
+    data.activeSheetId = sheetId;
+    saveData();
+    render();
+    homeAnimate("hc-opening", function () { renderHome(); });
   }
+  // a tap on the cover (not on a line): opened on the first project
+  homeView.addEventListener("click", function (e) {
+    if (e.target.closest("button")) return;
+    var first = visibleSheets()[0];
+    if (first) turnFromHome(first.id);
+  });
   function closeHome() {
     if (!state.homeOpen) return;
     state.homeOpen = false;
@@ -87,15 +108,28 @@
   function homeLocale() { return { he: "he-IL", en: "en-GB", ar: "ar", ru: "ru-RU" }[currentLang] || "he-IL"; }
   function renderHome() {
     var show = !!state.homeOpen && state.viewMode === "tasks" && !viewingArchive && !isHeadOfficeMode;
+    if (homeAnimating) return;
     homeView.hidden = !show;
     document.body.classList.toggle("home-open", show);
     if (!show) return;
+    // under the top row (the date and the calendar stay in view)
+    var head = document.querySelector(".notebook-head");
+    if (head) homeView.style.top = (head.offsetTop + head.offsetHeight) + "px";
+    // above the bottom row (the footer stays in view too)
+    var foot = document.querySelector(".notebook > .footer-divider") || document.getElementById("notebookFooter");
+    var book = homeView.parentElement;
+    if (foot && book && foot.offsetParent) homeView.style.bottom = Math.max(0, book.clientHeight - foot.offsetTop) + "px";
+    else homeView.style.bottom = "0px";
+    if (typeof updateLiveCalendarIcons === "function") updateLiveCalendarIcons();
     var now = new Date();
     var loc = homeLocale();
+    document.getElementById("homeYear").textContent = String(now.getFullYear());
     document.getElementById("homeDay").textContent = now.toLocaleDateString(loc, { weekday: "long" });
     document.getElementById("homeDate").textContent = now.toLocaleDateString(loc, { day: "numeric", month: "long", year: "numeric" });
     homeSetLine("homeOpenLine", homeOpenCount(), "homeOpenTasks");
-    homeSetLine("homeUrgentLine", urgentCount(), "homeUrgentTasks");
+    var nUrgent = urgentCount();
+    homeSetLine("homeUrgentLine", nUrgent, "homeUrgentTasks");
+    document.getElementById("homeUrgentDot").textContent = String(nUrgent);
     var meet = document.getElementById("homeMeetLine");
     meet.hidden = homeMeetings == null;
     if (homeMeetings != null) homeSetLine("homeMeetLine", homeMeetings, "homeMeetings");
@@ -131,7 +165,7 @@
     }
     box.classList.remove("home-wx-empty");
     var words = diaryWeatherWords(w.code);
-    document.getElementById("homeWxSign").textContent = words.sign || "";
+    document.getElementById("homeWxSign").textContent = words.sign ? words.sign + "\uFE0F" : "";
     document.getElementById("homeWxTemp").textContent = Math.round(w.temp) + "°";
     document.getElementById("homeWxWords").textContent = words.words || "";
     var more = [];

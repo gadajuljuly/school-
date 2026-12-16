@@ -63,18 +63,30 @@ test("opens on היום שלי: the day, the weather, open / urgent / meetings; 
   expect((await page.locator("#urgentBody .urgent-task-text > span").allTextContents()).sort()).toEqual(["אישור תוכניות", "להזמין בטון"].sort());
   await page.locator("#urgentBackBtn").click();
 
-  // a project's tab: the project; the home tab: back home
-  await page.locator('.sheet-tab[data-sheet-id="pB"]').click();
+  // the cover covers the tabs and the page - the top row with the date stays in view
+  const coverTop = await home.evaluate((el) => el.getBoundingClientRect().top);
+  const headBottom = await page.locator(".notebook-head").evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(Math.abs(coverTop - headBottom)).toBeLessThan(2);
+  await expect(page.locator("#dateLabel")).toBeVisible();
+  await expect(page.locator("#homeYear")).toHaveText(String(new Date().getFullYear()));
+  // a tap on the cover: opened on the first project, the cover swinging off
+  await page.locator("#homeOpenHint").click({ force: true });
+  await expect(home).toHaveClass(/hc-opening/);
   await expect(home).toBeHidden();
-  await expect(page.locator('.sheet-tab[data-sheet-id="pB"]')).toHaveClass(/active/);
+  const first = await page.evaluate(() => document.querySelector(".sheet-tab.active").getAttribute("data-sheet-id"));
+  expect(first).toBeTruthy(); // the first project in the list (the default private one here)
   await expect(page.locator("#homeTab")).not.toHaveClass(/active/);
-  await expect(page.locator("#sheetTitle")).toContainText("וילה B");
+  // its tab: the cover closes over the page again
   await page.locator("#homeTab").click();
   await expect(home).toBeVisible();
+  await expect(home).toHaveClass(/hc-closing/);
+  await expect(home).not.toHaveClass(/hc-closing/);
   await expect(page.locator("#homeTab")).toHaveClass(/active/);
-  // the tab of the project that was open: opens it (no renaming)
-  await page.locator('.sheet-tab[data-sheet-id="pB"]').click();
-  await expect(home).toBeHidden();
+  // the lines still open their lists, not the diary
+  await page.locator("#homeUrgentLine").click();
+  await expect(page.locator("#urgentView")).toBeVisible();
+  await page.locator("#urgentBackBtn").click();
+  await expect(home).toBeVisible();
   await expect(page.locator(".sheet-tab-rename-input, #sheetTabRenameInput")).toHaveCount(0);
 });
 
@@ -118,12 +130,12 @@ test.describe("a swipe on the page", () => {
       el.dispatchEvent(new TouchEvent("touchend", { bubbles: true, touches: [], changedTouches: [t(x + dx, y + 5)] }));
     }, { selector, dx });
   }
-  test("home is the page before the first project: swiped to and from, the page turning", async ({ page }) => {
+  test("the cover comes before the first project: swiped open and closed", async ({ page }) => {
     await openWithSharedProject(page, { phone: ME, sheets: sheets(), home: true, weather: WEATHER });
     await expect(page.locator("#homeView")).toBeVisible();
     // the next page: the first project
     await swipe(page, "#homeView", 120);
-    await expect(page.locator(".page-turn-clone")).toHaveCount(1);
+    await expect(page.locator("#homeView")).toHaveClass(/hc-opening/);
     await expect(page.locator("#homeView")).toBeHidden();
     await expect(page.locator("#homeTab")).not.toHaveClass(/active/);
     const firstId = await page.evaluate(() => window.__hooks && document.querySelector(".sheet-tab.active").getAttribute("data-sheet-id"));
@@ -133,9 +145,6 @@ test.describe("a swipe on the page", () => {
     await expect(page.locator("#homeTab")).toHaveClass(/active/);
     await swipe(page, "#homeView", -120);
     await expect(page.locator("#homeView")).toBeVisible();
-    // the tabs too turn the page
-    await page.locator('.sheet-tab[data-sheet-id="pB"]').click();
-    await expect(page.locator("#homeView")).toBeHidden();
     expect(firstId).toBeTruthy();
   });
 });

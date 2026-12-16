@@ -1337,6 +1337,7 @@
     spCondUsed: { he: "משומש", en: "Used", ar: "مستعمل", ru: "Б/у" },
     spCondDamaged: { he: "פגום חלקית", en: "Partly damaged", ar: "تالف جزئياً", ru: "Частично повреждено" },
     homeTitle: { he: "היום שלי", en: "My day", ar: "يومي", ru: "Мой день" },
+    homeOpenHint: { he: "החלק או לחץ כדי לפתוח את היומן ‹", en: "Swipe or tap to open the diary ‹", ar: "اسحب أو اضغط لفتح المفكرة ‹", ru: "Проведите или нажмите, чтобы открыть ‹" },
     homeOpenTasks: { he: "יש לך {n} משימות פתוחות", en: "You have {n} open tasks", ar: "لديك {n} مهام مفتوحة", ru: "Открытых задач: {n}" },
     homeUrgentTasks: { he: "יש לך {n} משימות דחופות", en: "You have {n} urgent tasks", ar: "لديك {n} مهام عاجلة", ru: "Срочных задач: {n}" },
     homeMeetings: { he: "יש לך {n} פגישות היום", en: "You have {n} meetings today", ar: "لديك {n} اجتماعات اليوم", ru: "Встреч сегодня: {n}" },

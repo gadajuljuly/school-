@@ -395,7 +395,7 @@
       }
       if (target.closest(".notebook-head")) {
         zone = "date";
-      } else if (target.closest(".ruled-body")) {
+      } else if (target.closest(".ruled-body") || target.closest(".home-cover")) {
         zone = "sheet";
       } else {
         tracking = false;

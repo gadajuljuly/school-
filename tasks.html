@@ -38,7 +38,7 @@
 <script src="vendor/supabase-js-2.118.0.js"></script>
 <script src="vendor/firebase-app-compat-10.7.1.js"></script>
 <script src="vendor/firebase-auth-compat-10.7.1.js"></script>
-<link rel="stylesheet" href="tasks.css?v=e1d6859e28">
+<link rel="stylesheet" href="tasks.css?v=e46f1b32cb">
 </head>
 <body>
 <div class="cal-view" id="calView" hidden>
@@ -675,19 +675,26 @@
       </div>
     </div>
 
-    <div class="ruled-body">
-      <div class="home-view" id="homeView" hidden>
-        <div class="home-day" id="homeDay"></div>
-        <div class="home-date" id="homeDate"></div>
-        <button type="button" class="home-wx" id="homeWeather">
+    <div class="home-view home-cover" id="homeView" hidden>
+      <span class="hc-hole" aria-hidden="true"></span>
+      <div class="hc-in">
+        <div class="hc-title hc-emb"><span class="hc-i">I</span>TASK</div>
+        <div class="hc-year hc-emb" id="homeYear"></div>
+        <div class="hc-rule"></div>
+        <div class="home-day hc-emb" id="homeDay"></div>
+        <div class="home-date hc-emb" id="homeDate"></div>
+        <button type="button" class="home-wx hc-emb" id="homeWeather">
           <span class="home-wx-sign" id="homeWxSign"></span>
           <span class="home-wx-temp" id="homeWxTemp"></span>
           <span class="home-wx-text"><span id="homeWxWords"></span><small id="homeWxMore"></small></span>
         </button>
-        <button type="button" class="home-line" id="homeOpenLine"><span class="home-ic">📋</span><span class="home-line-text"></span><span class="home-go">‹</span></button>
-        <button type="button" class="home-line home-urgent" id="homeUrgentLine"><span class="home-ic">🔴</span><span class="home-line-text"></span><span class="home-go">‹</span></button>
-        <button type="button" class="home-line" id="homeMeetLine" hidden><span class="home-ic">📅</span><span class="home-line-text"></span><span class="home-go">‹</span></button>
+        <button type="button" class="home-line hc-emb" id="homeOpenLine"><span class="home-ic home-ic-img"><img src="tasks-icon-192.png" alt=""></span><span class="home-line-text"></span><span class="home-go">‹</span></button>
+        <button type="button" class="home-line home-urgent hc-emb" id="homeUrgentLine"><span class="home-ic"><span class="home-urgent-dot" id="homeUrgentDot"></span></span><span class="home-line-text"></span><span class="home-go">‹</span></button>
+        <button type="button" class="home-line hc-emb" id="homeMeetLine" hidden><span class="home-ic home-ic-img"><span class="cal-live-icon"><img src="tasks-calendar-app-icon-blank.webp" alt=""><span class="cal-live-wd"></span><span class="cal-live-day"></span></span></span><span class="home-line-text"></span><span class="home-go">‹</span></button>
       </div>
+      <div class="hc-open hc-emb" id="homeOpenHint" data-i18n="homeOpenHint">החלק או לחץ כדי לפתוח את היומן ‹</div>
+    </div>
+    <div class="ruled-body">
       <div class="sheet-title-wrap" id="sheetTitleWrap">
         <button type="button" class="toolbox-btn" id="toolboxBtn" data-i18n-title="toolboxTitle" title="ארגז כלים" aria-haspopup="true" aria-expanded="false"><img src="tasks-toolbox.webp" alt=""></button>
         <div class="toolbox-pop" id="toolboxPop" hidden>
@@ -2002,6 +2009,6 @@
 
 </div>
 
-<script src="tasks-app.js?v=60dcb7e394"></script>
+<script src="tasks-app.js?v=9869c022b9"></script>
 </body>
 </html>
