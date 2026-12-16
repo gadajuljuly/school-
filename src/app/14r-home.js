@@ -56,7 +56,7 @@
     document.body.classList.remove("hc-icons-in", "hc-icons-out");
     void document.body.offsetWidth;
     document.body.classList.add(cls);
-    homeIconsTimer = setTimeout(function () { document.body.classList.remove(cls); }, 520);
+    homeIconsTimer = setTimeout(function () { document.body.classList.remove(cls); }, 1150);
   }
   function turnToHome() {
     if (state.homeOpen || !homeAvailable()) return;
