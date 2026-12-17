@@ -42,6 +42,8 @@ const NATIVE_FAKE = () => {
         floatStatus: () => ok({ on: native.floatOn !== false, canDraw: !window.__floatNoPermission }),
         setFloatOn: ({ on }) => { native.floatOn = on; return ok(); },
         openFloatSettings: () => { native.floatSettingsOpened = (native.floatSettingsOpened || 0) + 1; return ok(); },
+        // the see-through window (version 39, Android 11+) only when a test sets window.__floatWindow
+        windowMode: () => ok({ floating: !!window.__floatWindow }),
       },
       // the on-phone model, only when a test sets window.__fakeAi(prompt) -> reply
       ...(window.__fakeAi ? { ItaskAI: {

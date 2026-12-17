@@ -1,6 +1,14 @@
 package com.gadajuljuly.itask;
 
+import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.ColorDrawable;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.content.Intent;
 import android.database.Cursor;
 import android.net.Uri;
@@ -74,6 +82,58 @@ public class ItaskAlarmPlugin extends Plugin {
         ShortcutManagerCompat.removeDynamicShortcuts(getContext(), Collections.singletonList(OLD_SHORTCUT_ID));
         ItaskFloatReceiver.schedule(getContext());
         ItaskBubbleService.sync(getContext());
+        setUpFloatingWindow();
+    }
+
+    // The floating notebook (version 39): the window turns see-through, so
+    // the page's margins and the system bars show whatever is under the app
+    // (the home screen) and the page draws only the notebook, with its
+    // shadow. Android 11+ (Activity.setTranslucent); older phones keep the
+    // opaque window. The page asks windowMode() and styles itself by it.
+    private boolean floatingWindow = false;
+
+    private void setUpFloatingWindow() {
+        final Activity a = getActivity();
+        if (a == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
+        a.runOnUiThread(() -> {
+            Window w = a.getWindow();
+            try {
+                w.setFormat(PixelFormat.TRANSLUCENT);
+                w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                floatingWindow = a.setTranslucent(true);
+            } catch (Exception e) {
+                floatingWindow = false;
+            }
+            if (!floatingWindow) {
+                w.setFormat(PixelFormat.OPAQUE);
+                w.setBackgroundDrawable(new ColorDrawable(Color.WHITE));
+                return;
+            }
+            clearWindowBackgrounds();
+            // the edge-to-edge plugin paints the bars' color on the WebView's
+            // parent when it loads - clear it again after it
+            View web = getBridge().getWebView();
+            web.postDelayed(this::clearWindowBackgrounds, 400);
+            web.postDelayed(this::clearWindowBackgrounds, 1500);
+        });
+    }
+
+    private void clearWindowBackgrounds() {
+        View v = getBridge().getWebView();
+        v.setBackgroundColor(Color.TRANSPARENT);
+        android.view.ViewParent p = v.getParent();
+        while (p instanceof ViewGroup) {
+            ((ViewGroup) p).setBackgroundColor(Color.TRANSPARENT);
+            p = p.getParent();
+        }
+    }
+
+    @PluginMethod
+    public void windowMode(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("floating", floatingWindow);
+        call.resolve(r);
     }
 
     // the assistant bubble hides while ITASK itself is on screen

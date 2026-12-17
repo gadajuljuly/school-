@@ -284,3 +284,18 @@ from `native-src/assets/lottie/` (loader, roller, excavator; a different one
 each time). `prepare-android.bat` copies `native-src/assets` into
 `android/app/src/main/assets` and adds `implementation "com.airbnb.android:lottie:6.6.0"`
 to `android/app/build.gradle`, once.
+
+## Floating notebook (version 39, `ItaskAlarmPlugin.setUpFloatingWindow`)
+
+On Android 11+ the plugin's `load()` turns MainActivity's window
+see-through (`Activity.setTranslucent(true)`, a transparent window format
+and background, no dimming) and clears the bar color the edge-to-edge
+plugin paints on the WebView's parent. The WebView keeps that plugin's
+margins (status bar, navigation bar, keyboard), so the page's own area is
+unchanged; around it the phone shows whatever is under the app - the home
+screen. The page asks `ItaskAlarm.windowMode()` and, when `floating` is
+true, adds `html.native-float`: a transparent page background and a deeper
+shadow under the notebook. Older phones (or if the conversion is refused)
+keep the opaque window and the usual desk-colored margins. No manifest or
+MainActivity change needed - `prepare-android.bat` copies the plugin as
+before.

@@ -63,17 +63,17 @@ test("opens on היום שלי: the day, the weather, open / urgent / meetings; 
   expect((await page.locator("#urgentBody .urgent-task-text > span").allTextContents()).sort()).toEqual(["אישור תוכניות", "להזמין בטון"].sort());
   await page.locator("#urgentBackBtn").click();
 
-  // the cover between the top and bottom rows; both stay, with nothing on them
-  const coverTop = await home.evaluate((el) => el.getBoundingClientRect().top);
-  const headBottom = await page.locator(".notebook-head").evaluate((el) => el.getBoundingClientRect().bottom);
-  expect(Math.abs(coverTop - headBottom)).toBeLessThan(2);
-  const coverBottom = await home.evaluate((el) => el.getBoundingClientRect().bottom);
-  const footTop = await page.locator(".notebook > .footer-divider").evaluate((el) => el.getBoundingClientRect().top);
-  expect(Math.abs(coverBottom + 14 - footTop)).toBeLessThan(2); // above it the pages' edges (the diary's thickness)
-  await expect(page.locator(".notebook-head")).toBeVisible();
+  // the cover over the whole notebook (its pages' edges along the open side and the bottom); the rows and the page wait under it
+  const box = await home.boundingBox();
+  const book = await page.locator(".notebook").boundingBox();
+  expect(Math.abs(box.y - book.y)).toBeLessThan(2);
+  expect(Math.abs(box.y + box.height + 14 - (book.y + book.height))).toBeLessThan(2);
+  await expect(page.locator(".notebook-head")).toBeHidden();
   await expect(page.locator("#menuBtn")).toBeHidden();
   await expect(page.locator("#dateLabel")).toBeHidden();
   await expect(page.locator("#tasksFabBtn")).toBeHidden();
+  await expect(page.locator(".ruled-body")).toBeHidden();
+  await expect(page.locator("html")).not.toHaveClass(/native-float/); // an opaque window: the desk around it
   await expect(page.locator("#homeYear")).toHaveText(String(new Date().getFullYear()));
   // a tap on the cover: opened on the first project, the cover swinging off
   await page.locator("#homeOpenHint").click({ force: true });
@@ -157,4 +157,16 @@ test.describe("a swipe on the page", () => {
     await expect(page.locator("#homeView")).toBeVisible();
     expect(firstId).toBeTruthy();
   });
+});
+
+test("a see-through window (the native app, Android 11+): the notebook floats - no desk around it", async ({ page }) => {
+  await page.addInitScript(() => { window.__floatWindow = true; });
+  await openWithSharedProject(page, { phone: ME, sheets: sheets(), home: true, native: true, weather: WEATHER });
+  await expect(page.locator("#homeView")).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/native-float/);
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+  // opened, the notebook itself floats with its shadow
+  await page.locator("#homeOpenHint").click({ force: true });
+  await expect(page.locator("#homeView")).toBeHidden();
+  expect(await page.locator(".notebook").evaluate((el) => getComputedStyle(el).boxShadow)).toContain("rgba(0, 0, 0, 0.45)");
 });

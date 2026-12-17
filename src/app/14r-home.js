@@ -51,6 +51,15 @@
   // the icons of the top and bottom rows: slide in from the right as the
   // cover opens, out to the right as it closes
   var homeIconsTimer = 0;
+  // the native app with a see-through window (version 39+): the notebook floats
+  (function () {
+    var cap = window.Capacitor;
+    var p = cap && cap.isNativePlatform && cap.isNativePlatform() && cap.Plugins && cap.Plugins.ItaskAlarm;
+    if (!p || !p.windowMode) return;
+    p.windowMode().then(function (r) {
+      if (r && r.floating) document.documentElement.classList.add("native-float");
+    }).catch(function () {});
+  })();
   function homeIcons(cls) {
     clearTimeout(homeIconsTimer);
     document.body.classList.remove("hc-icons-in", "hc-icons-out");
@@ -124,13 +133,6 @@
     homeView.hidden = !show;
     document.body.classList.toggle("home-open", show);
     if (!show) return;
-    // between the top row and the bottom row (both stay, empty, as its frame)
-    var head = document.querySelector(".notebook-head");
-    if (head) homeView.style.top = (head.offsetTop + head.offsetHeight) + "px";
-    var foot = document.querySelector(".notebook > .footer-divider") || document.getElementById("notebookFooter");
-    var book = homeView.parentElement;
-    if (foot && book && foot.offsetParent) homeView.style.bottom = Math.max(0, book.clientHeight - foot.offsetTop) + 14 + "px"; // room for the pages' edges
-    else homeView.style.bottom = "14px";
     if (typeof updateLiveCalendarIcons === "function") updateLiveCalendarIcons();
     var now = new Date();
     var loc = homeLocale();
