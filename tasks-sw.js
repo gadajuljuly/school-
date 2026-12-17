@@ -1,9 +1,9 @@
 // ITASK
 // © 2026 Ahmad Juljoly. All rights reserved.
-var CACHE_NAME = "tasks-app-v625";
+var CACHE_NAME = "tasks-app-v627";
 var CORE_ASSETS = [
-  "./tasks-app.js?v=528674adf3",
-  "./tasks.css?v=d182b23f23",
+  "./tasks-app.js?v=b8fb93eba9",
+  "./tasks.css?v=d8eec9fe94",
   "./tasks.html",
   "./tasks-manifest.json",
   "./tasks-icon-192.png",
@@ -78,22 +78,34 @@ self.addEventListener("fetch", function (event) {
   if (event.request.method !== "GET") return;
   var isSameOrigin = event.request.url.indexOf(self.location.origin) === 0;
 
-  // The HTML page itself: always try the network first so a new deploy
-  // shows up immediately; fall back to the cached copy only when offline.
+  // The HTML page itself: the network first, so a new deploy shows up
+  // at once - but never waiting on a connection that stalls (one weak bar
+  // on a building site): after 3 seconds the copy on the phone opens, and
+  // the network's answer, when it comes, is kept for next time. Offline:
+  // the copy on the phone right away.
   if (event.request.mode === "navigate" || event.request.destination === "document") {
-    event.respondWith(
-      fetch(event.request, { cache: "no-store" }).then(function (response) {
-        if (response && response.ok && isSameOrigin) {
-          var copy = response.clone();
-          caches.open(CACHE_NAME).then(function (cache) { cache.put(event.request, copy); });
-        }
-        return response;
-      }).catch(function () {
-        return caches.match(event.request).then(function (cached) {
-          return cached || caches.match("./tasks.html");
-        });
-      })
-    );
+    var fromCache = function () {
+      return caches.match(event.request).then(function (cached) {
+        return cached || caches.match("./tasks.html");
+      });
+    };
+    var network = fetch(event.request, { cache: "no-store" }).then(function (response) {
+      if (response && response.ok && isSameOrigin) {
+        var copy = response.clone();
+        caches.open(CACHE_NAME).then(function (cache) { cache.put(event.request, copy); });
+      }
+      return response;
+    });
+    event.respondWith(new Promise(function (resolve) {
+      var done = false;
+      var finish = function (r) { if (!done && r) { done = true; resolve(r); } };
+      var timer = setTimeout(function () { fromCache().then(finish); }, 3000);
+      network.then(function (r) { clearTimeout(timer); finish(r); }, function () {
+        clearTimeout(timer);
+        fromCache().then(function (cached) { finish(cached || Response.error()); });
+      });
+    }));
+    event.waitUntil(network.catch(function () {}));
     return;
   }
 

@@ -370,8 +370,20 @@
       });
     });
   }
+  var sharedCacheRestored = false;
   function loadSharedSheets() {
     if (!supabaseClient || !myPhoneNumber) return Promise.resolve();
+    // the first time: what the phone kept from last time, on screen at once
+    // (without signal it's what there is), until the server answers
+    if (!sharedCacheRestored) {
+      sharedCacheRestored = true;
+      var cached = !sharedSheetsLoadedOnce && !sharedSheets.length && restoreSharedCache();
+      if (cached && cached.length) {
+        sharedSheets = cached;
+        updateOfflineSyncBadge();
+        if (privateDataSettled) render();
+      }
+    }
     return fetchSharedRows()
       .then(function (result) {
         // Nothing changed on the server (most of the 10-second checks):
@@ -400,9 +412,29 @@
             }
           });
         }
+        // a change made here that the server hasn't confirmed yet (no
+        // signal, or the app closed before it went out) is never dropped by
+        // a read: it stays, over what the server has, and goes out merged
+        // with it - the same three-way merge as any save
+        var carried = false;
+        newSheets.forEach(function (s) {
+          var prev = previousById[s.id];
+          if (!prev || !sharedSheetHasLocalChanges(prev)) return;
+          ["tasks", "reports", "siteLogs", "ended", "endedDate", "logoId"].forEach(function (k) { s[k] = prev[k]; });
+          s._syncedData = prev._syncedData;
+          carried = true;
+        });
+        // a project made here that never reached the server stays too
+        sharedSheets.forEach(function (prev) {
+          if (prev._syncedData || newSheets.some(function (s) { return s.id === prev.id; })) return;
+          newSheets.push(prev);
+          carried = true;
+        });
         sharedSheetsLoadedOnce = true;
         sharedSheets = newSheets;
         rollSheetsForward(sharedSheets);
+        persistSharedCache();
+        if (carried) saveSharedSheets();
         updateAppBadge();
         try { migrateAllSharedSheetsFileUrls(); } catch (e) {}
         // Don't paint an interactive frame off the private data's initial

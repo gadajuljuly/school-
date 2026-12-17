@@ -422,8 +422,49 @@
   // against fresh data on every retry, instead of blindly overwriting the
   // whole row - so two members editing the SAME shared project around the
   // same time no longer silently drop each other's changes.
+  // The shared projects are kept on the phone too, with any change not yet
+  // confirmed by the server: opened without signal, the app still shows
+  // them and they can be worked on; what was changed goes out once the
+  // signal is back - even after the app was closed in between.
+  function sharedCacheKey() { return "itask-shared-cache:" + (myPhoneNumber || ""); }
+  function sharedSheetHasLocalChanges(sheet) {
+    if (!sheet._syncedData) return true; // never confirmed on the server yet
+    var s = sheet._syncedData;
+    return JSON.stringify({ tasks: sheet.tasks || [], reports: sheet.reports || [], siteLogs: sheet.siteLogs || [], ended: !!sheet.ended, endedDate: sheet.endedDate || null, logoId: sheet.logoId || null }) !==
+      JSON.stringify({ tasks: s.tasks || [], reports: s.reports || [], siteLogs: s.siteLogs || [], ended: !!s.ended, endedDate: s.endedDate || null, logoId: s.logoId || null });
+  }
+  function sharedChangesPending() { return sharedSheets.some(sharedSheetHasLocalChanges); }
+  var sharedCacheTimer = null;
+  function persistSharedCache(now) {
+    if (!myPhoneNumber) return;
+    if (sharedCacheTimer) { clearTimeout(sharedCacheTimer); sharedCacheTimer = null; }
+    if (!now) { sharedCacheTimer = setTimeout(function () { persistSharedCache(true); }, 500); return; }
+    try {
+      localStorage.setItem(sharedCacheKey(), JSON.stringify({ at: Date.now(), sheets: sharedSheets }));
+    } catch (e) {
+      // too big for the phone's storage: without the chats
+      try {
+        localStorage.setItem(sharedCacheKey(), JSON.stringify({ at: Date.now(), sheets: sharedSheets.map(function (sh) {
+          var c = Object.assign({}, sh); c.messages = []; return c;
+        }) }));
+      } catch (e2) {}
+    }
+  }
+  function restoreSharedCache() {
+    try {
+      var raw = localStorage.getItem(sharedCacheKey());
+      var c = raw && JSON.parse(raw);
+      return c && Array.isArray(c.sheets) ? c.sheets : null;
+    } catch (e) { return null; }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "hidden" && sharedCacheTimer) persistSharedCache(true);
+  });
+  window.addEventListener("pagehide", function () { if (sharedCacheTimer) persistSharedCache(true); });
+
   function saveSharedSheets() {
     if (!supabaseClient) return;
+    persistSharedCache();
     sharedSheets.forEach(function (sheet) {
       if (!sheet._syncedData) {
         // Never confirmed to exist on the server (freshly created this
@@ -460,6 +501,8 @@
             tasks: sheet.tasks || [], reports: sheet.reports || [], siteLogs: sheet.siteLogs || [],
             ended: !!sheet.ended, endedDate: sheet.endedDate || null, logoId: sheet.logoId || null
           }));
+          persistSharedCache();
+          updateOfflineSyncBadge();
         }, function () { scheduleSyncRetry(); });
         return;
       }
@@ -504,6 +547,8 @@
           }));
           render();
         }
+        persistSharedCache();
+        updateOfflineSyncBadge();
       }, function () { scheduleSyncRetry(); });
     });
   }
@@ -592,13 +637,17 @@
     }, 20000);
   }
   function flushPendingSync() {
-    if (!pendingSyncDirty || !supabaseClient || dataLoadBlocked || !privateDataSettled) return;
-    pushPrivateData();
-    saveSharedSheets();
+    if (!supabaseClient || dataLoadBlocked || !privateDataSettled) return;
+    var shared = sharedChangesPending();
+    if (!pendingSyncDirty && !shared) return;
+    if (pendingSyncDirty) pushPrivateData();
+    // a shared project's change that didn't get through (no signal) is
+    // retried here too, not only when a private change is also waiting
+    if (shared || pendingSyncDirty) saveSharedSheets();
   }
   var offlineSyncBadge = document.getElementById("offlineSyncBadge");
   function updateOfflineSyncBadge() {
-    if (offlineSyncBadge) offlineSyncBadge.hidden = !pendingSyncDirty;
+    if (offlineSyncBadge) offlineSyncBadge.hidden = !pendingSyncDirty && !sharedChangesPending();
   }
   window.addEventListener("online", flushPendingSync);
   document.addEventListener("visibilitychange", function () {

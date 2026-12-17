@@ -4294,7 +4294,7 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .dp-pdf-line + .dp-pdf-line { border-top: 1px dashed #ddd6c8; }
 
 /* 🏠 היום שלי - the diary's cover: red cloth over the tabs and the page (the top row stays) */
-.home-cover { position: absolute; left: 0; right: 0; bottom: 0; top: 0; z-index: 15; overflow: hidden auto; border-radius: 6px 10px 10px 6px; color: #3b3a22; cursor: pointer; text-align: start;
+.home-cover { position: absolute; left: 0; right: 0; bottom: 0; top: 0; z-index: 15; overflow: hidden auto; border-radius: 6px 10px 10px 6px; color: #f7e4b0; cursor: pointer; text-align: start;
   background-color: #b8322b;
   background-image:
     radial-gradient(ellipse at 30% 25%, rgba(255,190,170,.18), transparent 60%),
@@ -4310,14 +4310,15 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .home-cover::after { content: ""; position: absolute; inset: 0; pointer-events: none;
   background: repeating-linear-gradient(115deg, transparent 0 40px, rgba(255,230,220,.05) 40px 41px, transparent 41px 90px), linear-gradient(180deg, rgba(255,235,220,.14), transparent 8%, transparent 92%, rgba(255,235,220,.12)); }
 .hc-hole { position: absolute; top: 14px; left: 14px; width: 11px; height: 11px; border-radius: 50%; background: #7a1f1a; box-shadow: inset 1px 1px 2px rgba(0,0,0,.6), 0 1px 0 rgba(255,220,200,.3); }
-.hc-emb { color: #3d3b20; text-shadow: 0 1px 0 rgba(255,215,190,.35), 0 -1px 0 rgba(0,0,0,.45); }
+/* gold-stamped lettering: light on the red cloth, with a thin dark edge - crisp to read */
+.hc-emb { color: #f7e4b0; text-shadow: 0 1px 0 rgba(60, 8, 4, 0.9), 0 0 1px rgba(60, 8, 4, 0.7); -webkit-font-smoothing: antialiased; }
 .hc-in { position: relative; z-index: 1; padding: 64px 40px 70px 40px; }
 .hc-title { font-size: 2.6rem; font-weight: 900; letter-spacing: 2px; direction: ltr; text-align: center; line-height: 1; }
-.hc-i { color: #5e2a14; }
+.hc-i { color: #ffd77e; }
 .hc-year { font-size: 2.1rem; font-weight: 800; margin-top: 4px; direction: ltr; text-align: center; }
-.hc-rule { height: 2px; margin: 18px 0 16px; background: rgba(40,30,10,.55); box-shadow: 0 1px 0 rgba(255,215,190,.3); }
+.hc-rule { height: 2px; margin: 18px 0 16px; background: rgba(247, 228, 176, 0.75); box-shadow: 0 1px 0 rgba(60, 8, 4, 0.6); }
 .home-cover .home-day { font-size: 1.75rem; font-weight: 800; line-height: 1.2; text-align: center; }
-.home-cover .home-date { font-size: 1.05rem; font-weight: 700; margin-top: 2px; opacity: .9; text-align: center; }
+.home-cover .home-date { font-size: 1.1rem; font-weight: 700; margin-top: 2px; text-align: center; }
 .home-cover .home-wx { display: flex; align-items: center; gap: 8px; width: 100%; margin: 48px 0 10px; padding: 4px 0; border: none; background: transparent; font: inherit; text-align: start; cursor: pointer; }
 .home-cover .home-wx-sign { font-size: 2.3rem; line-height: 1; color: initial; text-shadow: none; font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif; filter: saturate(1.35) drop-shadow(0 2px 2px rgba(40,10,0,.45)); }
 .home-cover .home-wx-temp { font-size: 1.9rem; font-weight: 800; direction: ltr; }
@@ -4325,7 +4326,7 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .home-cover .home-wx-text small { font-size: 0.8rem; font-weight: 600; opacity: .85; direction: ltr; text-align: end; }
 .home-cover .home-wx-empty .home-wx-text, .home-cover.home-wx-empty .home-wx-text { font-size: 0.92rem; }
 .hc-sg { display: inline-block; filter: grayscale(1) brightness(.32) contrast(1.6); opacity: .85; text-shadow: none; }
-.home-cover .home-line { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 0; border: none; border-bottom: 1px dashed rgba(40,30,10,.35); background: transparent; font: inherit; font-size: 1.02rem; font-weight: 700; text-align: start; cursor: pointer; }
+.home-cover .home-line { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 0; border: none; border-bottom: 1px dashed rgba(247, 228, 176, 0.35); background: transparent; font: inherit; font-size: 1.02rem; font-weight: 700; text-align: start; cursor: pointer; }
 .home-cover .home-line[hidden] { display: none; }
 .home-line-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-cover .home-n { font-size: 1.35rem; font-weight: 900; color: inherit; }
@@ -4341,7 +4342,7 @@ ol.task-list { background-color: var(--paper); background-image: repeating-linea
 .home-urgent:not(.home-zero) .home-urgent-dot, .urgent-dot-btn.has-urgent { animation: urgent-dot-glow 2.8s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .home-urgent .home-urgent-dot, .urgent-dot-btn.has-urgent { animation: none; } }
 .home-cover .home-go { margin-inline-start: auto; font-size: 1.3rem; flex: none; }
-.hc-open { position: absolute; z-index: 1; bottom: 16px; left: 0; right: 22px; text-align: center; font-size: 0.85rem; font-weight: 700; opacity: .85; pointer-events: none; }
+.hc-open { position: absolute; z-index: 1; bottom: 16px; left: 0; right: 22px; text-align: center; font-size: 0.9rem; font-weight: 700; pointer-events: none; }
 .home-tab .sheet-tab-label { font-weight: 800; }
 /* on the cover the top and bottom rows stay as its frame, empty */
 body.home-open .notebook-head > *, body.home-open .notebook-footer > * { visibility: hidden; }
