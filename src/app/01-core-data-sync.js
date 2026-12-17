@@ -433,7 +433,44 @@
     return JSON.stringify({ tasks: sheet.tasks || [], reports: sheet.reports || [], siteLogs: sheet.siteLogs || [], ended: !!sheet.ended, endedDate: sheet.endedDate || null, logoId: sheet.logoId || null }) !==
       JSON.stringify({ tasks: s.tasks || [], reports: s.reports || [], siteLogs: s.siteLogs || [], ended: !!s.ended, endedDate: s.endedDate || null, logoId: s.logoId || null });
   }
-  function sharedChangesPending() { return sharedSheets.some(sharedSheetHasLocalChanges); }
+  // The work plan and the day plan ("סידור למחר") the same way: a change
+  // made without signal stays on the phone, and goes out merged item by
+  // item (an activity, a hammock, a group; a day's plan) with what others
+  // changed meanwhile. _syncedExtra is the last of them the server confirmed.
+  function sharedExtraOf(o) {
+    o = o || {};
+    return { workPlan: o.workPlan || [], workHammocks: o.workHammocks || [], workGroups: o.workGroups || [], dayPlans: o.dayPlans || [], workBaseline: o.workBaseline || null };
+  }
+  function sharedExtraPending(sheet) {
+    return !!sheet._syncedExtra && JSON.stringify(sharedExtraOf(sheet)) !== JSON.stringify(sheet._syncedExtra);
+  }
+  function mergeSharedExtra(fresh, local, synced) {
+    var out = {};
+    var differs = function (k) { return JSON.stringify(local[k]) !== JSON.stringify(synced[k]); };
+    ["workPlan", "workHammocks", "workGroups"].forEach(function (k) {
+      if (differs(k)) out[k] = mergeSharedArrayByLocalChanges(fresh[k], local[k], synced[k]);
+    });
+    if (differs("dayPlans")) {
+      // one plan per day: keyed by its date for the merge
+      var keyed = function (list) { return (list || []).map(function (p) { return { id: "day:" + p.date, plan: p }; }); };
+      out.dayPlans = mergeSharedArrayByLocalChanges(keyed(fresh.dayPlans), keyed(local.dayPlans), keyed(synced.dayPlans))
+        .map(function (x) { return x.plan; })
+        .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+    }
+    if (differs("workBaseline")) out.workBaseline = local.workBaseline;
+    return out;
+  }
+  // a work-plan / day-plan save that didn't get through for lack of signal:
+  // kept on the phone and retried (true), instead of an error message
+  function sharedSaveOffline(err) {
+    var offline = navigator.onLine === false || (err && (err.name === "TypeError" || /fetch|network|offline|timed? ?out/i.test(err.message || "")));
+    if (!offline) return false;
+    persistSharedCache(true);
+    scheduleSyncRetry();
+    updateOfflineSyncBadge();
+    return true;
+  }
+  function sharedChangesPending() { return sharedSheets.some(function (sh) { return sharedSheetHasLocalChanges(sh) || sharedExtraPending(sh); }); }
   var sharedCacheTimer = null;
   function persistSharedCache(now) {
     if (!myPhoneNumber) return;
@@ -515,10 +552,16 @@
         tasks: synced.tasks || [], reports: synced.reports || [], siteLogs: synced.siteLogs || [],
         ended: !!synced.ended, endedDate: synced.endedDate || null, logoId: synced.logoId || null
       };
-      if (JSON.stringify(local) === JSON.stringify(syncedComparable)) return;
+      var tasksPending = JSON.stringify(local) !== JSON.stringify(syncedComparable);
+      var extraPending = sharedExtraPending(sheet);
+      if (!tasksPending && !extraPending) return;
+      var localExtra = JSON.parse(JSON.stringify(sharedExtraOf(sheet)));
+      var syncedExtra = sheet._syncedExtra;
 
       updateSharedSheetDataSafely(sheet.id, function (freshData) {
-        return {
+        var extra = extraPending ? mergeSharedExtra(sharedExtraOf(freshData), localExtra, syncedExtra) : {};
+        if (!tasksPending) return extra;
+        return Object.assign(extra, {
           tasks: mergeSharedArrayByLocalChanges(freshData.tasks, local.tasks, syncedComparable.tasks),
           reports: mergeSharedArrayByLocalChanges(freshData.reports, local.reports, syncedComparable.reports),
           files: [],
@@ -527,7 +570,7 @@
           ended: mergeSharedScalarByLocalChange(freshData.ended || false, local.ended, syncedComparable.ended),
           endedDate: mergeSharedScalarByLocalChange(freshData.endedDate || null, local.endedDate, syncedComparable.endedDate),
           logoId: mergeSharedScalarByLocalChange(freshData.logoId || null, local.logoId, syncedComparable.logoId)
-        };
+        });
       }).then(function (mergedData) {
         var liveSheet = sharedSheets.find(function (s) { return s.id === sheet.id; });
         if (liveSheet) {
@@ -545,6 +588,12 @@
             tasks: mergedData.tasks, reports: mergedData.reports, siteLogs: mergedData.siteLogs,
             ended: mergedData.ended, endedDate: mergedData.endedDate, logoId: mergedData.logoId
           }));
+          if (extraPending) {
+            var merged = sharedExtraOf(mergedData);
+            Object.keys(merged).forEach(function (k) { liveSheet[k] = merged[k]; });
+            liveSheet._syncedExtra = JSON.parse(JSON.stringify(merged));
+            if (typeof refreshWorkPlanIfOpen === "function") refreshWorkPlanIfOpen();
+          }
           render();
         }
         persistSharedCache();

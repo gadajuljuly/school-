@@ -258,7 +258,9 @@
       // place would silently mutate this "last synced" baseline too
       // (same array reference), making every future diff check in
       // saveSharedSheets() see "nothing changed" and skip saving entirely.
-      _syncedData: JSON.parse(JSON.stringify({ tasks: tasks, reports: reports, siteLogs: siteLogs, ended: ended, endedDate: endedDate, logoId: logoId }))
+      _syncedData: JSON.parse(JSON.stringify({ tasks: tasks, reports: reports, siteLogs: siteLogs, ended: ended, endedDate: endedDate, logoId: logoId })),
+      // the work plan and the day plan, as the server holds them (sharedExtraOf)
+      _syncedExtra: JSON.parse(JSON.stringify(sharedExtraOf(d)))
     };
   }
 
@@ -419,10 +421,17 @@
         var carried = false;
         newSheets.forEach(function (s) {
           var prev = previousById[s.id];
-          if (!prev || !sharedSheetHasLocalChanges(prev)) return;
-          ["tasks", "reports", "siteLogs", "ended", "endedDate", "logoId"].forEach(function (k) { s[k] = prev[k]; });
-          s._syncedData = prev._syncedData;
-          carried = true;
+          if (!prev) return;
+          if (sharedSheetHasLocalChanges(prev)) {
+            ["tasks", "reports", "siteLogs", "ended", "endedDate", "logoId"].forEach(function (k) { s[k] = prev[k]; });
+            s._syncedData = prev._syncedData;
+            carried = true;
+          }
+          if (sharedExtraPending(prev)) {
+            ["workPlan", "workHammocks", "workGroups", "dayPlans", "workBaseline"].forEach(function (k) { s[k] = prev[k]; });
+            s._syncedExtra = prev._syncedExtra;
+            carried = true;
+          }
         });
         // a project made here that never reached the server stays too
         sharedSheets.forEach(function (prev) {
@@ -912,6 +921,7 @@
       },
       addSharedSheetForTest: function (sheet) {
         sheet.siteLogs = (sheet.siteLogs || []).map(normalizeSiteLog);
+        if (!sheet._syncedExtra) sheet._syncedExtra = JSON.parse(JSON.stringify(sharedExtraOf(sheet)));
         sharedSheets.push(sheet);
         sharedSheetsLoadedOnce = true;
         data.activeSheetId = sheet.id;

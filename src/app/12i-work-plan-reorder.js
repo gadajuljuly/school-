@@ -97,5 +97,5 @@
       var live = sharedSheets.find(function (s) { return s.id === sheet.id; });
       if (live) live.workPlan = newData.workPlan || [];
       refreshWorkPlanIfOpen();
-    }, function () { alert(tr("workPlanSaveError")); });
+    }, function (err) { if (!sharedSaveOffline(err)) alert(tr("workPlanSaveError")); });
   }

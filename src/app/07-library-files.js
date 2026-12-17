@@ -215,6 +215,17 @@
             if (triesLeft > 0) return updateSharedSheetDataSafely(sheetId, mutateFn, triesLeft - 1);
             throw new Error("shared sheet data update conflict: too many retries");
           }
+          // once the caller has put the server's answer on screen: each
+          // work-plan / day-plan field that now matches it is confirmed
+          setTimeout(function () {
+            var live = sharedSheets.find(function (s) { return s.id === sheetId; });
+            if (!live || !live._syncedExtra) return;
+            var server = sharedExtraOf(newData), mine = sharedExtraOf(live);
+            Object.keys(server).forEach(function (k) {
+              if (JSON.stringify(mine[k]) === JSON.stringify(server[k])) live._syncedExtra[k] = JSON.parse(JSON.stringify(server[k]));
+            });
+            updateOfflineSyncBadge();
+          }, 0);
           return newData;
         });
     });

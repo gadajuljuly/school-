@@ -83,8 +83,8 @@
     }).then(function (newData) {
       var live = sharedSheets.find(function (s) { return s.id === sheet.id; });
       if (live && newData) live.dayPlans = newData.dayPlans || [];
-    }, function () {
-      showToast(tr("dpSaveError"), 3500);
+    }, function (err) {
+      if (!sharedSaveOffline(err)) showToast(tr("dpSaveError"), 3500);
     });
   }
   function dpTouch(plan) {

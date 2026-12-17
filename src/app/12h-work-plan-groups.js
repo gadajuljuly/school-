@@ -75,8 +75,8 @@
         live.workPlan = newData.workPlan || [];
       }
       refreshWorkPlanIfOpen();
-    }, function () {
-      alert(tr("workPlanSaveError"));
+    }, function (err) {
+      if (!sharedSaveOffline(err)) alert(tr("workPlanSaveError"));
     });
   }
 

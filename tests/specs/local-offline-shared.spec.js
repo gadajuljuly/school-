@@ -71,3 +71,54 @@ test("opened without signal: the shared projects from the phone, with a change n
   await expect(page.locator("#taskList li.task", { hasText: "נכתבה לפני שנסגרה" })).toBeVisible();
   await expect(page.locator("#offlineSyncBadge")).toBeHidden();
 });
+
+test("the work plan without signal: an activity added stays, no error; with the signal back it goes out beside a member's own", async ({ page }) => {
+  const dialogs = [];
+  page.on("dialog", (d) => dialogs.push(d.message()));
+  const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  await openWithSharedProject(page, { phone: ME, sheet: { id: "p1", name: "בניין A", members: [ME], tasks: [],
+    workPlan: [{ id: "w1", name: "חפירה", start: iso(0), end: iso(3), status: "todo", progress: 0 }] } });
+  await page.locator("#workPlanBtn").click();
+  await expect(page.locator("#workPlanView")).toBeVisible();
+  await goOffline(page);
+  await page.locator("#workPlanAddBtn").click();
+  await page.locator("#wpName").fill("יציקת רצפה");
+  await page.locator("#wpStart").fill(iso(4));
+  await page.locator("#wpEnd").fill(iso(5));
+  await page.locator("#workPlanEditForm button[type=submit]").click();
+  await expect(page.locator("#workPlanChart .wp-row", { hasText: "יציקת רצפה" })).toBeVisible();
+  await expect(page.locator("#offlineSyncBadge")).toBeVisible();
+  await expect.poll(() => page.evaluate((k) => (localStorage.getItem(k) || "").includes("יציקת רצפה"), "itask-shared-cache:" + ME)).toBe(true);
+  // meanwhile another member adds an activity on the server
+  await page.evaluate((d) => {
+    const row = window.__backend.tables.shared_projects.find((r) => r.id === "p1");
+    row.data.workPlan.push({ id: "w9", name: "איטום", start: d, end: d, status: "todo", progress: 0 });
+    row.data_version++;
+  }, iso(6));
+  await goOnline(page);
+  const names = () => page.evaluate(() => window.__backend.tables.shared_projects.find((r) => r.id === "p1").data.workPlan.map((x) => x.name).sort());
+  await expect.poll(names).toEqual(["איטום", "חפירה", "יציקת רצפה"].sort());
+  await expect(page.locator("#workPlanChart .wp-row", { hasText: "איטום" })).toBeVisible();
+  await expect(page.locator("#offlineSyncBadge")).toBeHidden();
+  expect(dialogs).toEqual([]); // no "not saved" message on the way
+});
+
+test("סידור למחר without signal: the lines stay, no error; with the signal back they reach the project", async ({ page }) => {
+  await openWithSharedProject(page, { phone: ME, sheets: [{ id: "pA", name: "בניין A", members: [ME], tasks: [] }] });
+  await page.locator("#toolboxBtn").click();
+  await page.locator("#toolboxDayPlan").click();
+  await expect(page.locator("#dayPlanView")).toBeVisible();
+  await goOffline(page);
+  await page.locator("#dpAddProject").click();
+  await page.locator('#dpPickerList .dp-pick[data-sheet="pA"]').click();
+  const c = page.locator('tr[data-row="crews"] .dp-cell[data-sheet="pA"]');
+  await c.locator(".dp-line").first().fill("צוות ברזלנים 4"); // (a new column opens its first line)
+  await page.waitForTimeout(1200); // (saved 0.7s after typing)
+  await expect(page.locator("#offlineSyncBadge")).toBeVisible();
+  await expect(page.getByText("הסידור לא נשמר")).toHaveCount(0);
+  const serverPlans = () => page.evaluate(() => JSON.stringify(window.__backend.tables.shared_projects.find((r) => r.id === "pA").data.dayPlans || []));
+  expect(await serverPlans()).not.toContain("צוות ברזלנים 4");
+  await goOnline(page);
+  await expect.poll(serverPlans).toContain("צוות ברזלנים 4");
+  await expect(page.locator("#offlineSyncBadge")).toBeHidden();
+});

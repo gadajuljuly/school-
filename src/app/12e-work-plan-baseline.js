@@ -50,8 +50,8 @@
       var live = sharedSheets.find(function (s) { return s.id === sheet.id; });
       if (live) live.workBaseline = newData.workBaseline || null;
       refreshWorkPlanIfOpen();
-    }, function () {
-      alert(tr("workPlanSaveError"));
+    }, function (err) {
+      if (!sharedSaveOffline(err)) alert(tr("workPlanSaveError"));
     });
   }
   function wpBaselineSheet() {
