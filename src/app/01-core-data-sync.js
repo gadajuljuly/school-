@@ -53,10 +53,13 @@
   var ROW_MARK_HALF_D = "M16 3 L10 9";
   var ROW_MARK_FULL_D = "M16 3 L4 15";
 
-  function rowMarkSvg(status) {
+  // draw: the red stroke just made is drawn like a pen, from where it was
+  // (half done -> done goes on from the half's end)
+  function rowMarkSvg(status, draw) {
     var progressD = status === 2 ? ROW_MARK_FULL_D : status === 1 ? ROW_MARK_HALF_D : "";
+    var ink = draw && progressD ? ' pathLength="1" class="ink-draw' + (status === 2 && draw === "on" ? " ink-from-half" : "") + '"' : "";
     var progressPath = progressD
-      ? '<path d="' + progressD + '" fill="none" stroke="var(--danger)" stroke-width="2.1" stroke-linecap="round"/>'
+      ? '<path d="' + progressD + '"' + ink + ' fill="none" stroke="var(--danger)" stroke-width="2.1" stroke-linecap="round"/>'
       : "";
     return '<svg viewBox="0 0 20 18" xmlns="http://www.w3.org/2000/svg"><path d="' + ROW_MARK_BASE_D + '" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>' + progressPath + '</svg>';
   }

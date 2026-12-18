@@ -76,7 +76,7 @@
         mark.type = "button";
         mark.className = "row-mark morning-mark";
         mark.title = tr({ 0: "statusPartial", 1: "statusDone", 2: "statusReset" }[t.status || 0]);
-        mark.innerHTML = rowMarkSvg(t.status || 0);
+        mark.innerHTML = rowMarkSvg(t.status || 0, inkJustMarked && inkJustMarked.id === t.id ? inkJustMarked.from : null);
         mark.addEventListener("click", function () {
           urgentTouched[sheet.id + ":" + t.id] = true;
           cycleStatus(t.id, sheet);

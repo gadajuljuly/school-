@@ -4386,3 +4386,8 @@ html[dir="ltr"] .notebook-head .cal-app-btn { margin-inline-start: 0; margin-inl
 .notebook-head #menuBtn { width: 41px; height: 41px; margin-block: -3.5px; margin-inline-end: -7px; }
 /* checkboxes, radio buttons and sliders in the same warm colour */
 :root { accent-color: var(--accent); }
+/* ticking a task: its red stroke is drawn like a pen (rowMarkSvg's draw) */
+.ink-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: ink-draw .38s cubic-bezier(.45, .05, .35, 1) forwards; }
+.ink-draw.ink-from-half { stroke-dashoffset: .5; animation-duration: .28s; }
+@keyframes ink-draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .ink-draw { animation: none; stroke-dashoffset: 0; } }

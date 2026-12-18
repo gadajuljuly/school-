@@ -317,12 +317,15 @@
     addPendingTask("task");
   });
 
+  var inkJustMarked = null;
   function cycleStatus(id, inSheet) {
     var sheet = inSheet || activeSheet();
     var t = sheet.tasks.find(function (x) { return x.id === id; });
     if (t) {
       var wasDone = t.status === 2;
       t.status = (t.status + 1) % 3;
+      // the next drawing of this row draws the new stroke like a pen
+      inkJustMarked = t.status ? { id: t.id, from: t.status === 2 ? "on" : "new" } : null;
       if (t.planItemId) workPlanTaskStatusChanged(sheet, t);
       if (t.planRef) workPlanRefStatusChanged(t);
       saveData();
@@ -330,6 +333,9 @@
         sendChatSystemMessage(sheet.id, t.status === 2 ? "done" : "undone", t.text, myPhoneNumber);
       }
       render();
+      // drawn once (here and by the page that asked, in this same moment);
+      // later redraws show it as it is
+      setTimeout(function () { inkJustMarked = null; }, 0);
       if (wasDone && t.status !== 2 && t.type === "task" && t.logEntry) {
         removeTaskFromSiteLogWorks(sheet, t);
       }
@@ -654,7 +660,7 @@
         check.className = "row-mark";
         check.setAttribute("aria-hidden", "true");
         check.title = STATUS_LABEL[t.status];
-        check.innerHTML = rowMarkSvg(t.status);
+        check.innerHTML = rowMarkSvg(t.status, inkJustMarked && inkJustMarked.id === t.id ? inkJustMarked.from : null);
         // A notification row in "משרד ראשי" isn't otherwise editable (no
         // text edit, no move, no delete - see rowEditable above), but the
         // status mark and urgent dot still work exactly like a normal task
