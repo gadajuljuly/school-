@@ -140,8 +140,8 @@
     var dpr = window.devicePixelRatio || 1;
     skCanvas.width = Math.round(r.width * dpr);
     skCanvas.height = Math.round(r.height * dpr);
-    skCanvas.style.width = r.width + "px";
-    skCanvas.style.height = r.height + "px";
+    skCanvas.style.width = zpx(r.width) + "px";
+    skCanvas.style.height = zpx(r.height) + "px";
     skDraw();
   }
   function skDrawGrid(ctx, w, h, view) {
@@ -705,8 +705,8 @@
     if (!show) return;
     skLenTip.textContent = skRealLength(skDist(d.a, d.b));
     var r = skCanvas.getBoundingClientRect();
-    skLenTip.style.left = (e.clientX - r.left + 14) + "px";
-    skLenTip.style.top = (e.clientY - r.top - 34) + "px";
+    skLenTip.style.left = (zpx(e.clientX - r.left) + 14) + "px";
+    skLenTip.style.top = (zpx(e.clientY - r.top) - 34) + "px";
   }
   // ---- erasing piece by piece -------------------------------------------
   // A line, wall, rectangle or pen stroke is erased only between the two

@@ -409,8 +409,8 @@
     if (crop) placeScanHandles();
   }
   function placeScanHandles() {
-    var stage = scanEditorStage.getBoundingClientRect();
-    var r = scanEditorCanvas.getBoundingClientRect();
+    var stage = zRect(scanEditorStage);
+    var r = zRect(scanEditorCanvas);
     var ox = r.left - stage.left, oy = r.top - stage.top;
     scanEditorSvg.setAttribute("width", stage.width);
     scanEditorSvg.setAttribute("height", stage.height);

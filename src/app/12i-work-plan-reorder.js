@@ -42,7 +42,7 @@
   function wpDragMove(e) {
     if (!wpDrag) return;
     e.preventDefault();
-    var dy = e.clientY - wpDrag.y0;
+    var dy = zpx(e.clientY - wpDrag.y0);
     wpDrag.row.style.transform = "translateY(" + dy + "px)";
     // where it would land: the row whose middle it has passed
     var to = wpDrag.from;

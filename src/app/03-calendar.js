@@ -123,7 +123,7 @@
     var edge = notebookFooterEl.previousElementSibling || notebookFooterEl;
     var top = edge.getBoundingClientRect().top;
     if (notebookFooterEl.offsetHeight && top > window.innerHeight / 2 && top < window.innerHeight) {
-      calView.style.bottom = (window.innerHeight - top) + "px";
+      calView.style.bottom = zpx(window.innerHeight - top) + "px";
       calView.style.paddingBottom = "0";
     }
   }
@@ -921,7 +921,7 @@
       col.addEventListener("click", function (e) {
         if (e.target !== col) return;
         var rect = col.getBoundingClientRect();
-        var minutes = Math.floor(((e.clientY - rect.top) / CAL_HOUR_PX) * 2) * 30;
+        var minutes = Math.floor(((zpx(e.clientY - rect.top)) / CAL_HOUR_PX) * 2) * 30;
         var s = calStartOfDay(day);
         s.setMinutes(minutes);
         calOpenEditor(null, s);

@@ -334,7 +334,7 @@
   }
   // zoom to s keeping the screen point (px, py) still
   function ivZoomAt(s, px, py, from) {
-    var r = imageViewerOverlay.getBoundingClientRect();
+    var r = zRect(imageViewerOverlay);
     var cx = px - r.left - r.width / 2, cy = py - r.top - r.height / 2;
     s = Math.max(1, Math.min(6, s));
     ivZoom.x = cx - (cx - from.x) * s / from.s;
@@ -364,18 +364,18 @@
     if (e.target.closest(".image-viewer-close")) return;
     e.preventDefault();
     clearTimeout(ivCloseTimer);
-    ivPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    ivPointers[e.pointerId] = { x: zpx(e.clientX), y: zpx(e.clientY) };
     var ids = Object.keys(ivPointers);
     if (ids.length === 2) {
       var a = ivPointers[ids[0]], b = ivPointers[ids[1]];
       ivGesture = { pinch: true, d: Math.hypot(a.x - b.x, a.y - b.y) || 1, mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, from: Object.assign({}, ivZoom), moved: true };
     } else if (ids.length === 1) {
-      ivGesture = { start: { x: e.clientX, y: e.clientY }, from: Object.assign({}, ivZoom), moved: false };
+      ivGesture = { start: { x: zpx(e.clientX), y: zpx(e.clientY) }, from: Object.assign({}, ivZoom), moved: false };
     }
   });
   imageViewerOverlay.addEventListener("pointermove", function (e) {
     if (!ivPointers[e.pointerId] || !ivGesture) return;
-    ivPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    ivPointers[e.pointerId] = { x: zpx(e.clientX), y: zpx(e.clientY) };
     var ids = Object.keys(ivPointers);
     if (ivGesture.pinch && ids.length >= 2) {
       var a = ivPointers[ids[0]], b = ivPointers[ids[1]];
@@ -387,7 +387,7 @@
       ivZoom.y += mid.y - ivGesture.mid.y;
       ivApply();
     } else if (!ivGesture.pinch) {
-      var dx = e.clientX - ivGesture.start.x, dy = e.clientY - ivGesture.start.y;
+      var dx = zpx(e.clientX) - ivGesture.start.x, dy = zpx(e.clientY) - ivGesture.start.y;
       if (Math.hypot(dx, dy) > 8) ivGesture.moved = true;
       if (ivZoom.s > 1) {
         ivZoom.x = ivGesture.from.x + dx;
@@ -414,7 +414,7 @@
     if (now - ivLastTap < 320) {
       ivLastTap = 0;
       if (ivZoom.s > 1) { ivZoom = { s: 1, x: 0, y: 0 }; ivApply(); }
-      else ivZoomAt(2.5, e.clientX, e.clientY, ivZoom);
+      else ivZoomAt(2.5, zpx(e.clientX), zpx(e.clientY), ivZoom);
       return;
     }
     ivLastTap = now;

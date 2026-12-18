@@ -122,7 +122,7 @@
 
   // the whole plan in sight (zoom 1); its pins
   function fitPlan(plan) {
-    var r = reportPlanStage.getBoundingClientRect();
+    var r = zRect(reportPlanStage);
     var iw = reportPlanImg.naturalWidth || plan.w || 1;
     var ih = reportPlanImg.naturalHeight || plan.h || 1;
     var k = Math.min(r.width / iw, r.height / ih);
@@ -161,7 +161,7 @@
   function placePinAt(clientX, clientY) {
     var ctx = planViewRow();
     if (!ctx.row || !planView.w) return;
-    var r = reportPlanStage.getBoundingClientRect();
+    var r = zRect(reportPlanStage);
     var x = (clientX - r.left - planView.tx) / planView.z / planView.w;
     var y = (clientY - r.top - planView.ty) / planView.z / planView.h;
     if (x < 0 || x > 1 || y < 0 || y > 1) return;
@@ -178,11 +178,11 @@
   var planGesture = null;
   function planPointerList() { return Object.keys(planPointers).map(function (k) { return planPointers[k]; }); }
   reportPlanStage.addEventListener("pointerdown", function (e) {
-    planPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+    planPointers[e.pointerId] = { x: zpx(e.clientX), y: zpx(e.clientY) };
     try { reportPlanStage.setPointerCapture(e.pointerId); } catch (err) {}
     var pts = planPointerList();
     if (pts.length === 1) {
-      planGesture = { kind: "pan", sx: e.clientX, sy: e.clientY, tx: planView.tx, ty: planView.ty, moved: false };
+      planGesture = { kind: "pan", sx: zpx(e.clientX), sy: zpx(e.clientY), tx: planView.tx, ty: planView.ty, moved: false };
     } else if (pts.length === 2) {
       var a = pts[0], b = pts[1];
       planGesture = {
@@ -193,10 +193,10 @@
   });
   reportPlanStage.addEventListener("pointermove", function (e) {
     if (!planPointers[e.pointerId] || !planGesture) return;
-    planPointers[e.pointerId] = { x: e.clientX, y: e.clientY };
-    var r = reportPlanStage.getBoundingClientRect();
+    planPointers[e.pointerId] = { x: zpx(e.clientX), y: zpx(e.clientY) };
+    var r = zRect(reportPlanStage);
     if (planGesture.kind === "pan") {
-      var dx = e.clientX - planGesture.sx, dy = e.clientY - planGesture.sy;
+      var dx = zpx(e.clientX) - planGesture.sx, dy = zpx(e.clientY) - planGesture.sy;
       if (!planGesture.moved && Math.hypot(dx, dy) < 8) return;
       planGesture.moved = true;
       planView.tx = planGesture.tx + dx;
@@ -221,7 +221,7 @@
     delete planPointers[e.pointerId];
     var left = planPointerList();
     if (planGesture && planGesture.kind === "pan" && !planGesture.moved && !left.length && e.type === "pointerup") {
-      placePinAt(e.clientX, e.clientY);
+      placePinAt(zpx(e.clientX), zpx(e.clientY));
     }
     if (!left.length) planGesture = null;
     else if (left.length === 1) planGesture = { kind: "pan", sx: left[0].x, sy: left[0].y, tx: planView.tx, ty: planView.ty, moved: true };
@@ -230,8 +230,8 @@
   reportPlanStage.addEventListener("pointercancel", planPointerEnd);
   reportPlanStage.addEventListener("wheel", function (e) {
     e.preventDefault();
-    var r = reportPlanStage.getBoundingClientRect();
-    var mx = e.clientX - r.left, my = e.clientY - r.top;
+    var r = zRect(reportPlanStage);
+    var mx = zpx(e.clientX) - r.left, my = zpx(e.clientY) - r.top;
     var wx = (mx - planView.tx) / planView.z, wy = (my - planView.ty) / planView.z;
     planView.z = Math.max(1, Math.min(10, planView.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
     planView.tx = mx - wx * planView.z;

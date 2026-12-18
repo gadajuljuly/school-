@@ -418,8 +418,8 @@
     popup.appendChild(regularBtn);
     document.body.appendChild(popup);
     var rect = anchorTd.getBoundingClientRect();
-    popup.style.top = (rect.bottom + window.scrollY) + "px";
-    popup.style.left = (rect.left + window.scrollX) + "px";
+    popup.style.top = zpx(rect.bottom + window.scrollY) + "px";
+    popup.style.left = zpx(rect.left + window.scrollX) + "px";
   }
 
   document.addEventListener("click", function (e) {
@@ -483,8 +483,8 @@
     }
     document.body.appendChild(popup);
     var rect = anchorTd.getBoundingClientRect();
-    popup.style.top = (rect.bottom + window.scrollY) + "px";
-    popup.style.left = (rect.left + window.scrollX) + "px";
+    popup.style.top = zpx(rect.bottom + window.scrollY) + "px";
+    popup.style.left = zpx(rect.left + window.scrollX) + "px";
   }
 
   document.addEventListener("click", function (e) {

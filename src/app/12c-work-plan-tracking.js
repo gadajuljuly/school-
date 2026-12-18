@@ -437,7 +437,7 @@
     if (old) old.remove();
     var bars = {};
     host.querySelectorAll(".wp-bar[data-id]").forEach(function (b) { bars[b.getAttribute("data-id")] = b; });
-    var hostBox = host.getBoundingClientRect();
+    var hostBox = zRect(host);
     var ox = host.scrollLeft - hostBox.left, oy = host.scrollTop - hostBox.top;
     // Each line gets its own lane: lines into the same bar edge come in
     // at different heights, and a vertical (or a horizontal in a gap)
@@ -471,7 +471,7 @@
         wpLinksOf(item).forEach(function (link) {
           var pb = bars[link.from];
           if (!pb) return;
-          var p = pb.getBoundingClientRect(), s = d.getBoundingClientRect();
+          var p = zRect(pb), s = zRect(d);
           var fromStart = link.type === "SS" || link.type === "SF";
           var toStart = link.type === "FS" || link.type === "SS";
           var down = s.top >= p.bottom;

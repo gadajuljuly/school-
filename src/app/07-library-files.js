@@ -720,8 +720,8 @@
         document.body.appendChild(ghost);
       }
       if (!ghost) return;
-      ghost.style.left = (p.clientX - 42) + "px";
-      ghost.style.top = (p.clientY - 42) + "px";
+      ghost.style.left = (zpx(p.clientX) - 42) + "px";
+      ghost.style.top = (zpx(p.clientY) - 42) + "px";
       var under = document.elementFromPoint(p.clientX, p.clientY);
       var tile = under && under.closest(".library-folder-tile");
       setOver(tile && tile.getAttribute("data-folder-id") !== folder.id ? tile : null);

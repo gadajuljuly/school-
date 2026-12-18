@@ -25,8 +25,8 @@
     toolboxOpener = opener;
     opener.setAttribute("aria-expanded", "true");
     var r = opener.getBoundingClientRect();
-    toolboxPop.style.top = Math.round(r.bottom + 6) + "px";
-    toolboxPop.style.left = Math.max(8, Math.round(r.left - 2)) + "px";
+    toolboxPop.style.top = Math.round(zpx(r.bottom) + 6) + "px";
+    toolboxPop.style.left = Math.max(8, Math.round(zpx(r.left) - 2)) + "px";
     toolboxPop.hidden = false;
   }
   [toolboxBtn, document.getElementById("diaryProjSketch")].forEach(function (opener) {

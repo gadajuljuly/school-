@@ -325,7 +325,7 @@
     var edge = notebookFooterEl.previousElementSibling || notebookFooterEl;
     var top = edge.getBoundingClientRect().top;
     if (notebookFooterEl.offsetHeight && top > window.innerHeight / 2 && top < window.innerHeight) {
-      workPlanView.style.bottom = (window.innerHeight - top) + "px";
+      workPlanView.style.bottom = zpx(window.innerHeight - top) + "px";
     }
   }
   window.addEventListener("resize", wpFitAboveFooter);

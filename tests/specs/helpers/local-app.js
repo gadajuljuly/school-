@@ -95,8 +95,10 @@ const NATIVE_FAKE = () => {
   };
 };
 
-async function openLocalApp(page, { native = false, data = null, calendarEvents = null, home = false, weather = null } = {}) {
+async function openLocalApp(page, { native = false, data = null, calendarEvents = null, home = false, weather = null, zoom = false } = {}) {
   page.on("pageerror", (err) => console.log(`[pageerror] ${err}`));
+  // the page at its designed size, unless a test is about the scaling to the phone's width
+  if (!zoom) await page.addInitScript(() => { window.__noAppZoom = true; });
   // the app opens on 🏠 היום שלי; the tests open on the project unless they ask
   if (!home) await page.addInitScript(() => { if (localStorage.getItem("itask-home-start") == null) localStorage.setItem("itask-home-start", "0"); });
   // only the app's own files - no Supabase, Firebase or CDNs
@@ -249,11 +251,11 @@ const FAKE_BACKEND = () => {
 };
 
 // Opens the app offline with the fake backend and one shared project.
-async function openWithSharedProject(page, { phone = "+972500000001", sheet, sheets, native = false, calendarEvents = null, home = false, weather = null }) {
+async function openWithSharedProject(page, { phone = "+972500000001", sheet, sheets, native = false, calendarEvents = null, home = false, weather = null, zoom = false }) {
   sheets = sheets || [sheet];
   await page.addInitScript(() => { window.__itaskTestHooks = (h) => { window.__hooks = h; }; });
   await page.addInitScript(FAKE_BACKEND);
-  await openLocalApp(page, { native, calendarEvents, home, weather });
+  await openLocalApp(page, { native, calendarEvents, home, weather, zoom });
   await page.evaluate(({ phone, sheets }) => {
     const copy = (o) => JSON.parse(JSON.stringify(o));
     window.__backend.tables.shared_projects = sheets.map((sheet) => ({
