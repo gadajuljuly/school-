@@ -696,7 +696,11 @@
   }
   var offlineSyncBadge = document.getElementById("offlineSyncBadge");
   function updateOfflineSyncBadge() {
-    if (offlineSyncBadge) offlineSyncBadge.hidden = !pendingSyncDirty && !sharedChangesPending();
+    // the "saved on the device" notice stays hidden (asked not to show it):
+    // what waits still goes out on its own; the page's mark is for checks
+    var waiting = pendingSyncDirty || sharedChangesPending();
+    if (offlineSyncBadge) offlineSyncBadge.hidden = true;
+    document.documentElement.classList.toggle("sync-waiting", waiting);
   }
   window.addEventListener("online", flushPendingSync);
   document.addEventListener("visibilitychange", function () {

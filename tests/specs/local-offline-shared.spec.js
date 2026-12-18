@@ -25,14 +25,15 @@ test("a change to a shared project without signal is kept on the phone and goes 
   await openWithSharedProject(page, { phone: ME, sheet: { id: "p1", name: "בניין A", members: [ME], tasks: [{ id: "a", text: "קיימת", status: 0, type: "task", date: today(), createdAt: 1 }] } });
   await goOffline(page);
   await addTask(page, "נכתבה בלי קליטה");
-  await expect(page.locator("#offlineSyncBadge")).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/sync-waiting/); // waiting to go out (no notice on screen)
+  await expect(page.locator("#offlineSyncBadge")).toBeHidden();
   // kept on the phone (would survive closing the app)
   await expect.poll(() => page.evaluate((k) => (localStorage.getItem(k) || "").includes("נכתבה בלי קליטה"), "itask-shared-cache:" + ME)).toBe(true);
   expect(await serverTasks(page, "p1")).toEqual(["קיימת"]);
   // the signal is back - and no private change is waiting: the shared one goes out by itself
   await goOnline(page);
   await expect.poll(() => serverTasks(page, "p1")).toEqual(["קיימת", "נכתבה בלי קליטה"]);
-  await expect(page.locator("#offlineSyncBadge")).toBeHidden();
+  await expect(page.locator("html")).not.toHaveClass(/sync-waiting/);
 });
 
 test("opened without signal: the shared projects from the phone, with a change not yet sent; once online it merges with what others added", async ({ page }) => {
@@ -62,14 +63,15 @@ test("opened without signal: the shared projects from the phone, with a change n
   await expect(tab).toBeVisible();
   await tab.click();
   await expect(page.locator("#taskList li.task", { hasText: "נכתבה לפני שנסגרה" })).toBeVisible();
-  await expect(page.locator("#offlineSyncBadge")).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/sync-waiting/); // waiting to go out (no notice on screen)
+  await expect(page.locator("#offlineSyncBadge")).toBeHidden();
   // the signal is back: a refresh never drops the change; it goes out merged
   await goOnline(page);
   await page.evaluate(() => window.__hooks.loadSharedSheets());
   await expect.poll(() => serverTasks(page, "p1")).toEqual(["קיימת", "של חבר צוות", "נכתבה לפני שנסגרה"]);
   await expect(page.locator("#taskList li.task", { hasText: "של חבר צוות" })).toBeVisible();
   await expect(page.locator("#taskList li.task", { hasText: "נכתבה לפני שנסגרה" })).toBeVisible();
-  await expect(page.locator("#offlineSyncBadge")).toBeHidden();
+  await expect(page.locator("html")).not.toHaveClass(/sync-waiting/);
 });
 
 test("the work plan without signal: an activity added stays, no error; with the signal back it goes out beside a member's own", async ({ page }) => {
@@ -87,7 +89,8 @@ test("the work plan without signal: an activity added stays, no error; with the 
   await page.locator("#wpEnd").fill(iso(5));
   await page.locator("#workPlanEditForm button[type=submit]").click();
   await expect(page.locator("#workPlanChart .wp-row", { hasText: "יציקת רצפה" })).toBeVisible();
-  await expect(page.locator("#offlineSyncBadge")).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/sync-waiting/); // waiting to go out (no notice on screen)
+  await expect(page.locator("#offlineSyncBadge")).toBeHidden();
   await expect.poll(() => page.evaluate((k) => (localStorage.getItem(k) || "").includes("יציקת רצפה"), "itask-shared-cache:" + ME)).toBe(true);
   // meanwhile another member adds an activity on the server
   await page.evaluate((d) => {
@@ -114,11 +117,12 @@ test("סידור למחר without signal: the lines stay, no error; with the sig
   const c = page.locator('tr[data-row="crews"] .dp-cell[data-sheet="pA"]');
   await c.locator(".dp-line").first().fill("צוות ברזלנים 4"); // (a new column opens its first line)
   await page.waitForTimeout(1200); // (saved 0.7s after typing)
-  await expect(page.locator("#offlineSyncBadge")).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/sync-waiting/); // waiting to go out (no notice on screen)
+  await expect(page.locator("#offlineSyncBadge")).toBeHidden();
   await expect(page.getByText("הסידור לא נשמר")).toHaveCount(0);
   const serverPlans = () => page.evaluate(() => JSON.stringify(window.__backend.tables.shared_projects.find((r) => r.id === "pA").data.dayPlans || []));
   expect(await serverPlans()).not.toContain("צוות ברזלנים 4");
   await goOnline(page);
   await expect.poll(serverPlans).toContain("צוות ברזלנים 4");
-  await expect(page.locator("#offlineSyncBadge")).toBeHidden();
+  await expect(page.locator("html")).not.toHaveClass(/sync-waiting/);
 });
