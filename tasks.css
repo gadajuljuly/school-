@@ -4373,3 +4373,10 @@ body.hc-icons-out .notebook-head > *, body.hc-icons-out .notebook-footer > * { v
    and the notebook floats over it with its shadow */
 html.native-float, html.native-float body { background: transparent; }
 html.native-float .notebook { box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45), 0 3px 10px rgba(0, 0, 0, 0.3); }
+
+/* the calendar icon by the date and the ☰ menu: 20% larger (41px), growing
+   outward - toward the page's edge and into the row's own height - so the
+   date and the rest of the top row stay exactly where they were */
+.notebook-head .cal-app-btn { width: 41px; height: 41px; margin-block: -3.5px; margin-inline-start: -7px; }
+html[dir="ltr"] .notebook-head .cal-app-btn { margin-inline-start: 0; margin-inline-end: -7px; }
+.notebook-head #menuBtn { width: 41px; height: 41px; margin-block: -3.5px; margin-inline-end: -7px; }
