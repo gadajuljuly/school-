@@ -15,7 +15,7 @@
   var urgentMode = "urgent";
 
   function urgentSheets() {
-    return allSheets().filter(function (s) { return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID; });
+    return allSheets().filter(function (s) { return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID && !officeHides(s); });
   }
   function urgentOpenTasks(sheet) {
     return (sheet.tasks || []).filter(function (t) {

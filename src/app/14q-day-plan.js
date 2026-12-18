@@ -21,7 +21,7 @@
   function dpCopy(x) { return JSON.parse(JSON.stringify(x)); }
   function dpSheets() {
     return allSheets().filter(function (s) {
-      return s.id !== HEAD_OFFICE_SHEET_ID && !s.ended && !(typeof hiddenSharedProjectIds !== "undefined" && hiddenSharedProjectIds[s.id]);
+      return s.id !== HEAD_OFFICE_SHEET_ID && !s.ended && !officeHides(s) && !(typeof hiddenSharedProjectIds !== "undefined" && hiddenSharedProjectIds[s.id]);
     }).sort(typeof compareSheetNames === "function" ? compareSheetNames : function (a, b) { return String(a.name).localeCompare(String(b.name)); });
   }
   function dpSheet(id) { return allSheets().find(function (s) { return s.id === id; }); }

@@ -95,7 +95,7 @@
 
   // the counts
   function homeSheets() {
-    return allSheets().filter(function (s) { return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID; });
+    return allSheets().filter(function (s) { return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID && !officeHides(s); });
   }
   function homeIsTask(t) {
     return t && t.type !== "note" && !t.headOfficeVirtual && (t.text || "").trim();

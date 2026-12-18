@@ -401,6 +401,9 @@
           return;
         }
         var rows = (result && result.data) || [];
+        // 🔒 "פרטי": only its own members see it (an office whose server
+        // rules still hand it over doesn't show it)
+        rows = rows.filter(function (r) { return !r.hidden_from_office || (r.members || []).indexOf(myPhoneNumber) !== -1; });
         var previousById = {};
         sharedSheets.forEach(function (s) { previousById[s.id] = s; });
         var newSheets = rows.map(sharedRowToSheet);

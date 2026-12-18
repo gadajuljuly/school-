@@ -754,7 +754,7 @@
     try { if (localStorage.getItem(WP_LATE_TOAST_KEY) === today) return; } catch (e) { return; }
     var n = 0;
     allSheets().forEach(function (s) {
-      if (s.ended || s.id === HEAD_OFFICE_SHEET_ID) return;
+      if (s.ended || s.id === HEAD_OFFICE_SHEET_ID || officeHides(s)) return;
       n += (s.workPlan || []).filter(wpIsLate).length;
     });
     if (!n) return;

@@ -63,7 +63,7 @@
     });
     shareFilesProject.innerHTML = "";
     allSheets().filter(function (s) {
-      return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID;
+      return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID && !officeHides(s);
     }).forEach(function (s) {
       var o = document.createElement("option");
       o.value = s.id;

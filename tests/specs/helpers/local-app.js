@@ -261,11 +261,11 @@ async function openWithSharedProject(page, { phone = "+972500000001", sheet, she
     window.__backend.tables.shared_projects = sheets.map((sheet) => ({
       id: sheet.id, name: sheet.name, members: sheet.members, created_by: sheet.createdBy || phone,
       data: { tasks: copy(sheet.tasks || []), reports: [], siteLogs: copy(sheet.siteLogs || []), files: [], folders: null, ended: false, workPlan: copy(sheet.workPlan || []), workHammocks: copy(sheet.workHammocks || []), workGroups: copy(sheet.workGroups || []), rebarOrders: copy(sheet.rebarOrders || []), workBaseline: copy(sheet.workBaseline || null), sketches: copy(sheet.sketches || []) },
-      data_version: 1, messages: [], messages_version: 1,
+      data_version: 1, messages: [], messages_version: 1, hidden_from_office: !!sheet.private,
     }));
     window.__hooks.setBackendForTest(window.__backend.client, phone);
     sheets.forEach((sheet) => window.__hooks.addSharedSheetForTest(Object.assign({
-      shared: true, memberNames: {}, messages: [], reports: [], siteLogs: [], tasks: [], createdBy: phone,
+      shared: true, memberNames: {}, messages: [], reports: [], siteLogs: [], tasks: [], createdBy: phone, hiddenFromOffice: !!sheet.private,
       _syncedData: { tasks: copy(sheet.tasks || []), reports: [], siteLogs: copy(sheet.siteLogs || []), ended: false, endedDate: null, logoId: null },
     }, copy(sheet))));
   }, { phone, sheets });

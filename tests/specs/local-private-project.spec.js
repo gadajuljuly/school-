@@ -48,3 +48,29 @@ test("'פרטי' is offered for shared projects only", async ({ page }) => {
   await expect(page.locator("#sheetActionOverlay")).toBeVisible();
   await expect(page.locator("#sheetActionPrivateBtn")).toBeHidden();
 });
+
+test("a 🔒 private project is nowhere in the head office's view: urgent tasks and their count; a non-member never gets it", async ({ page }) => {
+  const pad = (n) => String(n).padStart(2, "0");
+  const d = new Date(), today = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const T = (id, text) => ({ id, text, status: 0, type: "task", date: today, createdAt: 1, urgent: true });
+  await openWithSharedProject(page, { phone: ME, sheets: [
+    { id: "work", name: "רכבת נתניה", members: [ME], tasks: [T("a", "להזמין אספלט")] },
+    { id: "fam", name: "משפחה", members: [ME], private: true, tasks: [T("b", "לקנות מתנה")] },
+    // another's private project that the server still handed over: not shown at all
+    { id: "other", name: "פרטי של אחר", members: ["+972500000009"], private: true, tasks: [T("c", "סוד")] },
+  ] });
+  await page.evaluate(() => window.__hooks.loadSharedSheets()); // as read from the server
+  await expect(page.locator(".sheet-tab", { hasText: "פרטי של אחר" })).toHaveCount(0);
+  await expect(page.locator("#urgentCount")).toHaveText("2"); // mine, private included
+
+  await page.evaluate((me) => {
+    window.__backend.tables.office_groups = [{ id: "g1", creator_phone: me }];
+    return window.__hooks.loadMyOfficeGroups();
+  }, ME);
+  await page.locator("#headOfficeIconBtn").click();
+  await expect(page.locator(".sheet-tab", { hasText: "משפחה" })).toHaveCount(0);
+  await expect(page.locator("#urgentCount")).toHaveText("1");
+  await page.locator("#urgentDotBtn").click();
+  await expect(page.locator("#urgentView .urgent-row")).toHaveCount(1);
+  await expect(page.locator("#urgentView")).not.toContainText("לקנות מתנה");
+});

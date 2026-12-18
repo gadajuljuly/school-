@@ -772,7 +772,7 @@
     calCopyMessage.textContent = tr("calCopyPickProject");
     calCopyProjects.innerHTML = "";
     allSheets().filter(function (s) {
-      return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID;
+      return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID && !officeHides(s);
     }).forEach(function (sheet) {
       var b = document.createElement("button");
       b.type = "button";

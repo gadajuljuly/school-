@@ -171,7 +171,7 @@
     var sec = morningSection("morningTasksTitle");
     var until = morningMore.tasks ? addDaysToISO(today, 7) : today;
     var any = false;
-    allSheets().filter(function (s) { return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID; }).forEach(function (sheet) {
+    allSheets().filter(function (s) { return !s.ended && s.id !== HEAD_OFFICE_SHEET_ID && !officeHides(s); }).forEach(function (sheet) {
       var tasks = (sheet.tasks || []).filter(function (t) {
         // an activity's own task (planItemId) is in the plans, below
         if (t.type === "note" || t.headOfficeVirtual || t.planItemId || !(t.text || "").trim() || t.date > until) return false;

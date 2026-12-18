@@ -4,6 +4,8 @@
   function allSheets() {
     return data.sheets.concat(sharedSheets.filter(function (s) { return !hiddenSharedProjectIds[s.id]; }));
   }
+  // a project its members marked 🔒 "פרטי": nowhere in the head office's view
+  function officeHides(s) { return isHeadOfficeMode && !!s.hiddenFromOffice; }
 
   function activeSheet() {
     var all = allSheets();

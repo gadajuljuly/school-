@@ -1354,6 +1354,7 @@
     }
     var matches = [];
     allSheets().forEach(function (sheet) {
+      if (officeHides(sheet)) return;
       sheet.tasks.forEach(function (t) {
         if (t.text.toLowerCase().indexOf(q) !== -1) {
           matches.push({ task: t, sheetId: sheet.id, sheetName: sheet.name });
