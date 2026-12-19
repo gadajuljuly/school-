@@ -240,3 +240,76 @@ test("תיאור עבודות: free lines that wrap and grow, or ▾ - the activ
   await expect(page.locator(".dp-pdf-cat .dp-cat-name").last()).toHaveText("תיאור עבודות");
   await expect(page.locator("#dpPreviewPage .dp-pdf-table tr").last()).toContainText("קירות תומכים");
 });
+
+test("the PDF preview zooms with two fingers about the point between them, and a double tap", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  await openDayPlan(page);
+  await addColumn(page, "pA");
+  await cell(page, "crews", "pA").locator(".dp-line").fill("צוות שלד - 6");
+  await addColumn(page, "pB");
+  await cell(page, "crews", "pB").locator(".dp-line").fill("צוות ריצוף");
+  await page.locator("#dpPdfPreviewBtn").click();
+  await expect(page.locator("#dpPreview")).toBeVisible();
+  const scale = () => page.evaluate(() => document.querySelector("#dpPreviewPage .dp-pdf").getBoundingClientRect().width);
+  const w0 = await scale();
+  // the spot of the page under the fingers' middle
+  const line = page.locator("#dpPreviewPage .dp-pdf-line", { hasText: "צוות ריצוף" });
+  const b = await line.boundingBox();
+  const mid = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (type, d) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: mid.x - d, y: mid.y, id: 1 }, { x: mid.x + d, y: mid.y, id: 2 }] });
+  await touch("touchStart", 20);
+  for (let d = 30; d <= 80; d += 10) await touch("touchMove", d);
+  await touch("touchEnd");
+  const w1 = await scale();
+  expect(w1 / w0).toBeGreaterThan(3.8); // fingers 40 -> 160 apart: 4 times (the most)
+  const b1 = await line.boundingBox();
+  expect(Math.abs(b1.x + b1.width / 2 - mid.x)).toBeLessThan(12); // still under the fingers
+  expect(Math.abs(b1.y + b1.height / 2 - mid.y)).toBeLessThan(12);
+  // a double tap: back to the whole page
+  for (let i = 0; i < 2; i++) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: 100, y: 300, id: 1 }] });
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+  await expect.poll(scale).toBeCloseTo(w0, 0);
+  // opened again: the whole page
+  await page.locator("#dpPreviewClose").click();
+  await page.locator("#dpPdfPreviewBtn").click();
+  expect(await scale()).toBeCloseTo(w0, 0);
+});
+
+test("a long press on a written line: delete it (asked first); ↶ brings it back", async ({ page }) => {
+  await openDayPlan(page);
+  await addColumn(page, "pA");
+  await cell(page, "crews", "pA").locator(".dp-line").fill("צוות שלד - 6");
+  await addLine(page, "crews", "pA", "צוות טפסנות - 4");
+  await expect.poll(async () => (((await plansOf(page, "pA"))[0] || {}).crews || []).length).toBe(2);
+  // the question, answered here
+  await page.evaluate(() => { window.__asked = []; window.__answer = false; window.confirm = (m) => { window.__asked.push(m); return window.__answer; }; });
+  const asked = () => page.evaluate(() => window.__asked);
+  const second = cell(page, "crews", "pA").locator(".dp-line").nth(1);
+  const hold = async (loc) => {
+    const b = await loc.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+  };
+  // a short tap only types
+  await second.click();
+  expect(await asked()).toEqual([]);
+  // held: asked; "no" keeps it
+  await hold(second);
+  await expect.poll(async () => (await asked()).length).toBe(1);
+  expect((await asked())[0]).toBe('למחוק את השורה "צוות טפסנות - 4"?');
+  await expect(cell(page, "crews", "pA").locator(".dp-line")).toHaveCount(2);
+  // "yes": gone, saved
+  await page.evaluate(() => { window.__answer = true; });
+  await hold(second);
+  await expect(cell(page, "crews", "pA").locator(".dp-line")).toHaveCount(1);
+  await expect.poll(async () => ((await plansOf(page, "pA"))[0].crews || []).map((l) => l.text)).toEqual(["צוות שלד - 6"]);
+  // ↶: back
+  await page.locator("#dpUndoBtn").click();
+  await expect(cell(page, "crews", "pA").locator(".dp-line")).toHaveCount(2);
+  await expect.poll(async () => ((await plansOf(page, "pA"))[0].crews || []).map((l) => l.text)).toEqual(["צוות שלד - 6", "צוות טפסנות - 4"]);
+});

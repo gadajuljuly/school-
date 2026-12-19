@@ -4394,3 +4394,5 @@ html[dir="ltr"] .notebook-head .cal-app-btn { margin-inline-start: 0; margin-inl
 /* תיאור עבודות: a line that wraps and grows with its text */
 .dp-line.dp-line-long { resize: none; overflow: hidden; line-height: 1.35; min-height: 30px; white-space: pre-wrap; }
 .dp-pdf-line { white-space: pre-wrap; }
+/* two fingers zoom the preview itself (14q), not the whole screen */
+.dp-preview-scroll { touch-action: pan-x pan-y; }

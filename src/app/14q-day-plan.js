@@ -278,6 +278,31 @@
     });
     // an emptied line goes away
     input.addEventListener("blur", removeIfEmpty);
+    // a long press on a written line: delete it (↶ brings it back)
+    var holdTimer = null, holdAt = null;
+    var holdCancel = function () { clearTimeout(holdTimer); holdTimer = null; };
+    input.addEventListener("pointerdown", function (e) {
+      if (!input.value.trim()) return;
+      holdAt = { x: e.clientX, y: e.clientY };
+      holdCancel();
+      holdTimer = setTimeout(function () {
+        holdTimer = null;
+        input.blur();
+        if (!confirm(tr("dpDeleteLineConfirm").replace("{text}", input.value.trim()))) return;
+        dpUndoPush();
+        plan[row.key] = plan[row.key].filter(function (l) { return l.id !== line.id; });
+        if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+        dpTouch(plan);
+        dpSaveSoon(sheet.id);
+      }, 600);
+    });
+    input.addEventListener("pointermove", function (e) {
+      if (holdTimer && holdAt && Math.hypot(e.clientX - holdAt.x, e.clientY - holdAt.y) > 10) holdCancel();
+    });
+    input.addEventListener("pointerup", holdCancel);
+    input.addEventListener("pointercancel", holdCancel);
+    // (no text-selection menu over it meanwhile)
+    input.addEventListener("contextmenu", function (e) { if (input.value.trim()) e.preventDefault(); });
     // (pressing ▾ doesn't take the focus from the line)
     drop.addEventListener("mousedown", function (e) { e.preventDefault(); });
     drop.addEventListener("click", function () {
@@ -520,13 +545,75 @@
     var el = dpBuildPdfElement();
     box.appendChild(el);
     dpPreview.hidden = false;
+    box.style.width = "";
     var w = parseFloat(el.style.width);
     var avail = box.clientWidth || w;
-    var k = Math.min(1, avail / w);
-    el.style.transform = "scale(" + k + ")";
+    dpPv = { el: el, avail: avail, fit: Math.min(1, avail / w), z: 1 };
     el.style.transformOrigin = "top right";
-    box.style.height = Math.ceil(el.offsetHeight * k) + "px";
+    dpPvApply();
+    dpPreviewScroll.scrollTop = 0;
+    dpPreviewScroll.scrollLeft = 0;
   }
+  // ---- the preview zooms: two fingers (about the point between them), a
+  // double tap (in / back to the whole page), ctrl + the wheel ----------------
+  var dpPv = null;
+  var dpPreviewScroll = document.querySelector("#dpPreview .dp-preview-scroll");
+  var DP_PV_MAX = 4;
+  function dpPvApply() {
+    var box = document.getElementById("dpPreviewPage");
+    var k = dpPv.fit * dpPv.z;
+    dpPv.el.style.transform = "scale(" + k + ")";
+    box.style.width = dpPv.z > 1 ? dpPv.avail * dpPv.z + "px" : "";
+    box.style.height = Math.ceil(dpPv.el.offsetHeight * k) + "px";
+  }
+  // the spot of the page under the screen point (x, y), at zoom 1 (screen px
+  // from the page's top right)
+  function dpPvSpot(x, y) {
+    var r = document.getElementById("dpPreviewPage").getBoundingClientRect();
+    return { x: (r.right - x) / dpPv.z, y: (y - r.top) / dpPv.z };
+  }
+  // zoom to z with the spot (from dpPvSpot - by default the one under the
+  // point now) brought under the screen point (x, y)
+  function dpPvZoomAt(z, x, y, spot) {
+    if (!dpPv) return;
+    spot = spot || dpPvSpot(x, y);
+    z = Math.max(1, Math.min(DP_PV_MAX, z));
+    dpPv.z = z;
+    dpPvApply();
+    var r = document.getElementById("dpPreviewPage").getBoundingClientRect();
+    dpPreviewScroll.scrollLeft += zpx(r.right - spot.x * z - x);
+    dpPreviewScroll.scrollTop += zpx(r.top + spot.y * z - y);
+  }
+  var dpPinch = null, dpLastTap = 0;
+  function dpTouchMid(t) { return { x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2, d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY) || 1 }; }
+  dpPreviewScroll.addEventListener("touchstart", function (e) {
+    if (e.touches.length === 2 && dpPv) {
+      var m = dpTouchMid(e.touches);
+      // the spot between the fingers stays between them, wherever they go
+      dpPinch = { d: m.d, z: dpPv.z, spot: dpPvSpot(m.x, m.y) };
+      e.preventDefault();
+    } else if (e.touches.length === 1) {
+      var now = Date.now(), t = e.touches[0];
+      if (now - dpLastTap < 300 && dpPv) {
+        dpPvZoomAt(dpPv.z > 1.05 ? 1 : 2.5, t.clientX, t.clientY);
+        dpLastTap = 0;
+        e.preventDefault();
+      } else dpLastTap = now;
+    }
+  }, { passive: false });
+  dpPreviewScroll.addEventListener("touchmove", function (e) {
+    if (!dpPinch || e.touches.length !== 2) return;
+    e.preventDefault();
+    var m = dpTouchMid(e.touches);
+    dpPvZoomAt(dpPinch.z * m.d / dpPinch.d, m.x, m.y, dpPinch.spot);
+  }, { passive: false });
+  dpPreviewScroll.addEventListener("touchend", function (e) { if (e.touches.length < 2) dpPinch = null; });
+  dpPreviewScroll.addEventListener("touchcancel", function () { dpPinch = null; });
+  dpPreviewScroll.addEventListener("wheel", function (e) {
+    if (!e.ctrlKey || !dpPv) return;
+    e.preventDefault();
+    dpPvZoomAt(dpPv.z * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX, e.clientY);
+  }, { passive: false });
   document.getElementById("dpPdfPreviewBtn").addEventListener("click", dpOpenPreview);
   document.getElementById("dpPreviewClose").addEventListener("click", function () { dpPreview.hidden = true; });
   document.getElementById("dpPreviewShare").addEventListener("click", dpSharePdf);
