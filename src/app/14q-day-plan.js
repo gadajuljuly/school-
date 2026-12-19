@@ -1,6 +1,6 @@
   // ---------------------------------------------------------------------
   // 📋 סידור למחר (the toolbox): one table for the day (tomorrow by default).
-  // The rows are צוותים / כלים / קבלנים / מודדים; each column is a project,
+  // The rows are צוותים / כלים / קבלנים / מודדים / תיאור עבודות; each column is a project,
   // added with the + column (picked from the project list) and removed with
   // its ✕. Each cell is a list of free lines, + adds one. Kept on each
   // project (sheet.dayPlans, one per date), so every member of a project
@@ -14,7 +14,10 @@
     { key: "crews", label: "dpCrews", img: "tasks-attendance-icon.webp", folders: ["workers", "crews"] },
     { key: "equipment", label: "dpEquipment", img: "tasks-tools-icon.webp", folders: ["operators"] },
     { key: "contractors", label: "dpContractors", img: "tasks-contractors-icon.webp", folders: ["crews"] },
-    { key: "surveyors", label: "dpSurveyors", img: "tasks-surveyor-icon.webp", folders: ["surveyors"] }
+    { key: "surveyors", label: "dpSurveyors", img: "tasks-surveyor-icon.webp", folders: ["surveyors"] },
+    // what's to be done there: free lines of any length (wrapping), or
+    // picked (▾) from the project's own work plan - the activities due then
+    { key: "works", label: "dpWorks", img: "tasks-works-icon.webp", fromPlan: true, long: true }
   ];
   var dp = { date: null, dirty: {}, saveTimer: null, model: {}, pickingLine: null, undo: [], typingSnap: null };
 
@@ -210,6 +213,9 @@
     var add = dpEl("button", "dp-add-line", "+");
     add.type = "button";
     add.title = tr("dpAddLine");
+    // (the line being typed keeps the focus until the new one takes it: an
+    // empty line going away under the finger would move the + away first)
+    add.addEventListener("mousedown", function (e) { e.preventDefault(); });
     add.addEventListener("click", function () {
       var line = { id: uid(), text: "" };
       plan[row.key].push(line);
@@ -223,11 +229,26 @@
   // a line: the text, and ▾ - a pick from the הזנת נתונים lists
   function dpLineInput(sheet, plan, row, line) {
     var wrap = dpEl("div", "dp-line-wrap");
-    var input = document.createElement("input");
-    input.type = "text";
-    input.className = "dp-line";
-    input.maxLength = 120;
+    var input = document.createElement(row.long ? "textarea" : "input");
+    if (row.long) {
+      input.rows = 1;
+      input.maxLength = 400;
+    } else {
+      input.type = "text";
+      input.maxLength = 120;
+    }
+    input.className = "dp-line" + (row.long ? " dp-line-long" : "");
     input.value = line.text;
+    // a long line grows with its text
+    var fit = function () {
+      if (!row.long) return;
+      input.style.height = "auto";
+      input.style.height = input.scrollHeight + 2 + "px";
+    };
+    if (row.long) {
+      input.addEventListener("input", fit);
+      setTimeout(fit, 0);
+    }
     // no suggestions while typing - not the app's, not the keyboard's
     input.autocomplete = "off";
     input.setAttribute("autocorrect", "off");
@@ -238,6 +259,7 @@
     drop.title = tr("dpPickFromData");
     var setText = function (text) {
       input.value = text;
+      fit();
       line.text = text;
       dpTouch(plan);
       dpSaveSoon(sheet.id);
@@ -259,8 +281,8 @@
     // (pressing ▾ doesn't take the focus from the line)
     drop.addEventListener("mousedown", function (e) { e.preventDefault(); });
     drop.addEventListener("click", function () {
-      var names = dpDataNames(row);
-      if (!names.length) { showToast(tr("dpNoData"), 3000); return; }
+      var names = row.fromPlan ? dpPlanNames(sheet) : dpDataNames(row);
+      if (!names.length) { showToast(tr(row.fromPlan ? "dpNoPlanItems" : "dpNoData"), 3000); return; }
       dp.pickingLine = line.id;
       dpOpenList(tr(row.label), names, function (name) {
         dp.pickingLine = null;
@@ -271,6 +293,18 @@
     wrap.appendChild(input);
     wrap.appendChild(drop);
     return wrap;
+  }
+  // the project's work plan: the activities going on that day (not done),
+  // then any others not done yet
+  function dpPlanNames(sheet) {
+    var items = (sheet.workPlan || []).filter(function (it) { return it && it.name && it.status !== "done"; });
+    var on = items.filter(function (it) { return (!it.start || it.start <= dp.date) && (!it.end || it.end >= dp.date); });
+    var names = [], seen = {};
+    on.concat(items).forEach(function (it) {
+      var n = String(it.name).trim();
+      if (n && !seen[n]) { seen[n] = true; names.push(n); }
+    });
+    return names;
   }
   // the names in the row's הזנת נתונים folders - the office's own lists,
   // and the copies the office handed to the projects

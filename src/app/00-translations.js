@@ -1349,6 +1349,8 @@
     homeWxTownNotFound: { he: "היישוב לא נמצא", en: "Town not found", ar: "لم يتم العثور على البلدة", ru: "Город не найден" },
     dpTitle: { he: "סידור למחר", en: "Tomorrow's plan", ar: "ترتيب الغد", ru: "План на завтра" },
     dpShare: { he: "שיתוף PDF", en: "Share PDF", ar: "مشاركة PDF", ru: "Поделиться PDF" },
+    dpWorks: { he: "תיאור עבודות", en: "Works", ar: "وصف الأعمال", ru: "Описание работ" },
+    dpNoPlanItems: { he: "אין פעילויות פתוחות בתוכנית העבודה של הפרויקט", en: "No open activities in the project's work plan", ar: "لا توجد أنشطة مفتوحة في خطة عمل المشروع", ru: "В плане работ проекта нет открытых работ" },
     dpCrews: { he: "צוותים", en: "Crews", ar: "الطواقم", ru: "Бригады" },
     dpEquipment: { he: "כלים", en: "Equipment", ar: "المعدات", ru: "Техника" },
     dpContractors: { he: "קבלנים", en: "Contractors", ar: "المقاولون", ru: "Подрядчики" },

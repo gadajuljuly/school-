@@ -1,5 +1,5 @@
-// 📋 סידור למחר: one table for the day - rows צוותים / כלים / קבלנים /
-// מודדים, a column per project added with + (picked from the project list),
+// 📋 סידור למחר: one table for the day - rows צוותים / כלים / קבלנים / מודדים /
+// תיאור עבודות, a column per project added with + (picked from the project list),
 // lines added in each cell; kept on the projects; a PDF preview and share.
 const { test, expect } = require("@playwright/test");
 const { openWithSharedProject } = require("./helpers/local-app");
@@ -43,8 +43,8 @@ test("the table: rows, a project column per +, lines in each cell, saved on the 
     return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   });
   await expect(page.locator("#dpDateInput")).toHaveValue(tomorrow);
-  await expect(page.locator(".dp-table tbody .dp-cat .dp-cat-name")).toHaveText(["צוותים", "כלים", "קבלנים", "מודדים"]);
-  await expect(page.locator(".dp-table tbody .dp-cat img")).toHaveCount(4);
+  await expect(page.locator(".dp-table tbody .dp-cat .dp-cat-name")).toHaveText(["צוותים", "כלים", "קבלנים", "מודדים", "תיאור עבודות"]);
+  await expect(page.locator(".dp-table tbody .dp-cat img")).toHaveCount(5);
   await expect(page.locator(".dp-proj")).toHaveCount(0);
 
   // + -> the project list -> a column; the crews cell opens a line
@@ -101,7 +101,7 @@ test("PDF: the preview shows the table, share sends a PDF file", async ({ page }
   await expect(pdf.locator(".dp-pdf-title")).toContainText("סידור עבודה ל");
   await expect(pdf.locator("img.dp-pdf-brand")).toHaveAttribute("alt", "ITASK");
   await expect(pdf.locator(".dp-pdf-table tr").first().locator("th")).toHaveText(["", "בניין A"]);
-  await expect(pdf.locator(".dp-pdf-cat .dp-cat-name")).toHaveText(["צוותים", "כלים", "קבלנים", "מודדים"]);
+  await expect(pdf.locator(".dp-pdf-cat .dp-cat-name")).toHaveText(["צוותים", "כלים", "קבלנים", "מודדים", "תיאור עבודות"]);
   await expect(pdf.locator(".dp-pdf-line")).toHaveText(["צוות שלד", "בובקט"]);
   await page.locator("#dpPreviewShare").click();
   await expect.poll(() => page.evaluate(() => window.__sharedFiles), { timeout: 15000 }).toEqual([[expect.stringMatching(/^סידור למחר .*\.pdf\|application\/pdf$/)]]);
@@ -204,4 +204,39 @@ test("undo: typing, a removed column, an added column - one step at a time", asy
   await expect(page.locator(".dp-proj")).toHaveCount(0);
   await expect(page.locator("#dpUndoBtn")).toBeDisabled();
   await expect.poll(async () => (await plansOf(page, "pA")).length).toBe(0);
+});
+
+test("תיאור עבודות: free lines that wrap and grow, or ▾ - the activities of the project's work plan due that day", async ({ page }) => {
+  await page.addInitScript(() => { navigator.share = () => Promise.resolve(); });
+  const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const workPlan = [
+    { id: "w1", name: "עבודות עפר", start: iso(-5), end: iso(10), status: "todo", progress: 0 },
+    { id: "w2", name: "ריצוף", start: iso(30), end: iso(40), status: "todo", progress: 0 },
+    { id: "w3", name: "יסודות", start: iso(-20), end: iso(20), status: "done", progress: 100 },
+    { id: "w4", name: "קירות תומכים", start: iso(-2), end: iso(5), status: "todo", progress: 30 },
+  ];
+  await openWithSharedProject(page, { phone: ME, sheets: [Object.assign({}, A, { workPlan }), B] });
+  await page.locator("#toolboxBtn").click();
+  await page.locator("#toolboxDayPlan").click();
+  await addColumn(page, "pA");
+  const works = cell(page, "works", "pA");
+  await expect(page.locator('tr[data-row="works"] .dp-cat-name')).toHaveText("תיאור עבודות");
+  // ▾: those under way that day first, then the rest not done; none done
+  await works.locator(".dp-add-line").click();
+  await works.locator(".dp-drop").click();
+  await expect(page.locator("#dpPickerTitle")).toHaveText("תיאור עבודות");
+  await expect(page.locator("#dpPickerList .dp-pick")).toHaveText(["עבודות עפר", "קירות תומכים", "ריצוף"]);
+  await page.locator("#dpPickerList .dp-pick", { hasText: "קירות תומכים" }).click();
+  await expect(works.locator(".dp-line")).toHaveValue("קירות תומכים");
+  // a long description: wraps onto more lines, the box grows
+  await works.locator(".dp-add-line").click();
+  const long = works.locator(".dp-line").last();
+  const h0 = (await long.boundingBox()).height;
+  await long.fill("יציקת בטון רזה לקירות התומכים בציר הצפוני, כולל הכנת הטפסות, הברזל וזימון משאבה למשמרת בוקר");
+  expect((await long.boundingBox()).height).toBeGreaterThan(h0 + 10);
+  await expect.poll(async () => (((await plansOf(page, "pA"))[0] || {}).works || []).map((l) => l.text)).toEqual(["קירות תומכים", "יציקת בטון רזה לקירות התומכים בציר הצפוני, כולל הכנת הטפסות, הברזל וזימון משאבה למשמרת בוקר"]);
+  // in the PDF too, last
+  await page.locator("#dpPdfPreviewBtn").click();
+  await expect(page.locator(".dp-pdf-cat .dp-cat-name").last()).toHaveText("תיאור עבודות");
+  await expect(page.locator("#dpPreviewPage .dp-pdf-table tr").last()).toContainText("קירות תומכים");
 });
