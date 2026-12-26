@@ -1,0 +1,2322 @@
+<!DOCTYPE html>
+<!--
+  ITASK
+  © 2026 Ahmad Juljoly. All rights reserved.
+-->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ITASK</title>
+<link rel="manifest" href="tasks-manifest.json" id="pwaManifestLink">
+<script>
+  // Running inside the native Android wrapper (android-app/, a Capacitor
+  // shell) - this page is otherwise identical to the plain web/TWA version,
+  // but the manifest link above is exactly what makes the underlying
+  // Android WebView engine think this is ALSO an installable PWA in its
+  // own right, and offer its own "Install app" banner/shortcut on top of
+  // an app that's already installed. Remove it as early as possible
+  // (Capacitor injects window.Capacitor before the page's own scripts run)
+  // so that heuristic never fires here; the manifest still works normally
+  // for everyone else (regular browser, TWA).
+  if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) {
+    document.getElementById("pwaManifestLink").remove();
+  }
+</script>
+<script>
+  // The whole app scales with the phone's width, from the 384-point-wide
+  // phone it was designed on: a smaller phone shows everything smaller, a
+  // larger one larger - icons, text and spacing alike, so the layout stays
+  // exactly as designed. Phones only (up to 520 points wide); tablets and
+  // computers keep their own layout. Viewport units in tasks.css go through
+  // --zvh / --zvw (the visible height / width, in the zoomed page's units).
+  // (window.__noAppZoom: the automated tests' fixed-size pages)
+  (function () {
+    var BASE = 384, root = document.documentElement;
+    function fit() {
+      var w = window.innerWidth, h = window.innerHeight;
+      var z = window.__noAppZoom || w > 520 ? 1 : Math.min(1.4, Math.max(0.8, w / BASE));
+      if (Math.abs(z - 1) < 0.04) z = 1; // the designed phone and those close to it: as they are
+      z = Math.round(z * 1000) / 1000;
+      root.style.zoom = z === 1 ? "" : String(z);
+      root.style.setProperty("--zvh", (h / 100 / z) + "px");
+      root.style.setProperty("--zvw", (w / 100 / z) + "px");
+      window.__appZoom = z;
+    }
+    fit();
+    window.addEventListener("resize", fit);
+    window.addEventListener("orientationchange", fit);
+  })();
+</script>
+<meta name="theme-color" content="#35618f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="משימות">
+<link rel="apple-touch-icon" href="tasks-icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- the fonts don't hold the page up: it shows at once, they follow -->
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&family=Rubik:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;500;600;700&family=Rubik:wght@600;700&display=swap" rel="stylesheet"></noscript>
+<!-- kept here (and in the offline cache) rather than fetched from their sites on every start -->
+<script src="vendor/supabase-js-2.118.0.js"></script>
+<script src="vendor/firebase-app-compat-10.7.1.js"></script>
+<script src="vendor/firebase-auth-compat-10.7.1.js"></script>
+<link rel="stylesheet" href="tasks.css?v=c54dea98c3">
+</head>
+<body>
+<div class="cal-view" id="calView" hidden>
+  <div class="cal-header">
+    <button type="button" class="cal-icon-btn" id="calCloseBtn" aria-label="close">✕</button>
+    <h2 class="cal-title" id="calTitle"></h2>
+    <button type="button" class="cal-icon-btn" id="calPrevBtn">›</button>
+    <button type="button" class="cal-icon-btn" id="calTodayBtn" data-i18n="calToday">היום</button>
+    <button type="button" class="cal-icon-btn" id="calNextBtn">‹</button>
+    <button type="button" class="cal-icon-btn" id="calCalendarsBtn" data-i18n-title="calCalendarsTitle" title="יומנים">☰</button>
+  </div>
+  <div class="cal-pick-banner" id="calPickBanner" hidden>
+    <span id="calPickText"></span>
+    <button type="button" class="cal-icon-btn" id="calPickCancelBtn" data-i18n="cancelBtn">ביטול</button>
+  </div>
+  <div class="cal-modes">
+    <button type="button" class="cal-mode-btn" data-cal-mode="month" data-i18n="calModeMonth">חודש</button>
+    <button type="button" class="cal-mode-btn" data-cal-mode="week" data-i18n="calModeWeek">שבוע</button>
+    <button type="button" class="cal-mode-btn" data-cal-mode="day" data-i18n="calModeDay">יום</button>
+    <button type="button" class="cal-mode-btn" data-cal-mode="agenda" data-i18n="calModeAgenda">רשימה</button>
+  </div>
+  <div class="cal-body" id="calBody"></div>
+</div>
+<div class="modal-overlay" id="calEventOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x cal-editor-box">
+    <button type="button" class="modal-x-btn" id="calEvCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <form class="cal-form" id="calEventForm">
+      <input type="text" id="calEvTitle" data-i18n-ph="calEvTitlePlaceholder" placeholder="כותרת">
+      <label class="cal-form-check"><input type="checkbox" id="calEvAllDay"> <span data-i18n="calEvAllDay">כל היום</span></label>
+      <label data-i18n="calEvStart">התחלה</label>
+      <div class="cal-form-row"><input type="date" id="calEvStartDate"><input type="time" id="calEvStartTime"></div>
+      <label data-i18n="calEvEnd">סיום</label>
+      <div class="cal-form-row"><input type="date" id="calEvEndDate"><input type="time" id="calEvEndTime"></div>
+      <label data-i18n="calEvRepeat">חזרה</label>
+      <select id="calEvRepeat">
+        <option value="" data-i18n="calRepeatNone">ללא</option>
+        <option value="FREQ=DAILY" data-i18n="calRepeatDaily">כל יום</option>
+        <option value="FREQ=WEEKLY" data-i18n="calRepeatWeekly">כל שבוע</option>
+        <option value="FREQ=MONTHLY" data-i18n="calRepeatMonthly">כל חודש</option>
+        <option value="FREQ=YEARLY" data-i18n="calRepeatYearly">כל שנה</option>
+      </select>
+      <p class="cal-form-note" id="calEvSeriesNote" data-i18n="calEvSeriesNote" hidden>אירוע חוזר: השינויים יחולו על כל המופעים</p>
+      <label data-i18n="calEvReminder">תזכורת</label>
+      <select id="calEvReminder">
+        <option value="-1" data-i18n="calReminderNone">ללא</option>
+        <option value="0" data-i18n="calReminderAtTime">בזמן האירוע</option>
+        <option value="5" data-i18n="calReminder5">5 דקות לפני</option>
+        <option value="10" data-i18n="calReminder10">10 דקות לפני</option>
+        <option value="15" data-i18n="calReminder15">15 דקות לפני</option>
+        <option value="30" data-i18n="calReminder30">30 דקות לפני</option>
+        <option value="60" data-i18n="calReminder60">שעה לפני</option>
+        <option value="1440" data-i18n="calReminder1440">יום לפני</option>
+      </select>
+      <label data-i18n="calEvCalendar">יומן</label>
+      <select id="calEvCalendar"></select>
+      <input type="text" id="calEvLocation" data-i18n-ph="calEvLocationPlaceholder" placeholder="מיקום">
+      <textarea id="calEvDescription" data-i18n-ph="calEvDescriptionPlaceholder" placeholder="תיאור"></textarea>
+      <div class="modal-actions">
+        <button type="submit" class="modal-btn modal-btn-primary" data-i18n="calSave">שמירה</button>
+      </div>
+      <button type="button" class="convert-to-note-btn danger-text-btn" id="calEvDeleteBtn" data-i18n="calEvDelete" hidden>מחיקת האירוע</button>
+    </form>
+  </div>
+</div>
+<div class="modal-overlay" id="calCalendarsOverlay" hidden style="z-index:41">
+  <div class="modal-box cal-editor-box">
+    <p class="modal-message" data-i18n="calCalendarsTitle">יומנים</p>
+    <div id="calCalendarsList"></div>
+    <div class="modal-actions" style="margin-top:12px">
+      <button type="button" class="modal-btn modal-btn-primary" id="calCalendarsDoneBtn" data-i18n="calDone">סיום</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="calCopyOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x cal-editor-box">
+    <button type="button" class="modal-x-btn" id="calCopyCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <p class="modal-message" id="calCopyMessage"></p>
+    <div class="move-task-mode" id="calCopyTypeRow">
+      <button type="button" id="calCopyTaskBtn" data-i18n="addTypeTaskBtn">משימה</button>
+      <button type="button" id="calCopyNoteBtn" data-i18n="addTypeNoteBtn">מזכרת</button>
+    </div>
+    <div class="cal-copy-projects" id="calCopyProjects" hidden></div>
+  </div>
+</div>
+<div class="modal-overlay" id="workPlanEditOverlay" hidden>
+  <div class="modal-box has-x cal-editor-box">
+    <button type="button" class="modal-x-btn" id="wpCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <form class="cal-form" id="workPlanEditForm">
+      <p class="modal-message" id="workPlanEditTitle"></p>
+      <div id="wpProjectRow" class="wp-field">
+        <label data-i18n="shareTaskProject">פרויקט</label>
+        <select id="wpProject"></select>
+      </div>
+      <label data-i18n="workPlanName">שם הפעילות</label>
+      <input type="text" id="wpName" maxlength="120" required>
+      <label data-i18n="workPlanGroup">קבוצה</label>
+      <select id="wpGroup"></select>
+      <label data-i18n="workPlanHammock">ערסל</label>
+      <select id="wpHammock"></select>
+      <div class="cal-form-row">
+        <div class="wp-field"><label data-i18n="workPlanFrom">מתאריך</label><input type="date" id="wpStart" required></div>
+        <div class="wp-field"><label data-i18n="workPlanTo">עד תאריך</label><input type="date" id="wpEnd" required></div>
+      </div>
+      <label data-i18n="workPlanBy">מבצע</label>
+      <input type="text" id="wpBy" list="wpByList" maxlength="80" autocomplete="off">
+      <label data-i18n="workPlanAfter">מתחילה אחרי</label>
+      <select id="wpAfter"></select>
+      <div class="wp-field" id="wpLinksList" hidden></div>
+      <datalist id="wpByList"></datalist>
+      <label data-i18n="workPlanStatus">מצב</label>
+      <div class="wp-statuses">
+        <button type="button" class="wp-status" data-status="todo" data-i18n="workPlanStatusTodo">טרם התחיל</button>
+        <button type="button" class="wp-status" data-status="prog" data-i18n="workPlanStatusProg">בביצוע</button>
+        <button type="button" class="wp-status" data-status="done" data-i18n="workPlanStatusDone">הושלם</button>
+      </div>
+      <label id="wpProgressLabel"></label>
+      <input type="range" id="wpProgress" min="0" max="100" step="5" value="0">
+      <div class="cal-form-row" id="wpActualRow" hidden>
+        <div class="wp-field"><label data-i18n="workPlanActualStart">התחלה בפועל</label><input type="date" id="wpActualStart"></div>
+        <div class="wp-field" id="wpActualEndField"><label data-i18n="workPlanActualEnd">סיום בפועל</label><input type="date" id="wpActualEnd"></div>
+      </div>
+      <label data-i18n="workPlanNote">הערה</label>
+      <textarea id="wpNote" maxlength="500"></textarea>
+      <button type="button" class="wp-small-btn wp-postpone-btn" id="wpPostponeBtn" data-i18n="workPlanPostpone">⏩ דחייה</button>
+      <div class="wp-postpone-row" id="wpPostponeRow" hidden>
+        <span data-i18n="workPlanPostponeBy">לדחות ב-</span>
+        <input type="number" id="wpPostponeDays" min="1" max="365" value="1">
+        <span data-i18n="workPlanDays">ימים</span>
+        <label class="cal-form-check"><input type="checkbox" id="wpPostponeFollowing"><span data-i18n="workPlanPostponeFollowing">גם את הפעילויות שאחריה</span></label>
+        <button type="button" class="wp-small-btn" id="wpPostponeApplyBtn" data-i18n="workPlanPostponeApply">דחה</button>
+      </div>
+      <label class="cal-form-check"><input type="checkbox" id="wpShowInTasks" checked><span data-i18n="workPlanShowInTasks">להציג כמשימה ברשימת היום בימי הביצוע</span></label>
+      <div class="modal-actions">
+        <button type="submit" class="modal-btn modal-btn-primary" data-i18n="workPlanSave">שמירה</button>
+        <button type="button" class="modal-btn modal-btn-danger" id="wpDeleteBtn" data-i18n="deleteBtn">מחיקה</button>
+      </div>
+    </form>
+  </div>
+</div>
+<div class="modal-overlay" id="wpBaselineOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+    <button type="button" class="modal-x-btn" id="wpBaselineCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <p class="modal-message" id="wpBaselineText"></p>
+    <div class="move-task-projects">
+      <button type="button" id="wpBaselineSaveBtn"></button>
+      <button type="button" id="wpBaselineToggleBtn"></button>
+      <button type="button" id="wpBaselineDeleteBtn" data-i18n="workPlanBaselineDelete">🗑 מחיקת קו הבסיס</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="wpHammockMenuOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+    <button type="button" class="modal-x-btn" id="wpHammockMenuCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <p class="modal-message" id="wpHammockMenuTitle"></p>
+    <div class="move-task-projects" id="wpHammockMenuList"></div>
+  </div>
+</div>
+<div class="modal-overlay" id="printTasksOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x">
+    <button type="button" class="modal-x-btn" id="printTasksCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <p class="modal-message" data-i18n="printTasksTitle">הדפסת משימות</p>
+    <label class="print-task-pick print-task-all"><input type="checkbox" id="printTasksAll"><span data-i18n="printTasksAllLabel">כל המשימות</span><small id="printTasksCount"></small></label>
+    <div class="print-tasks-list" id="printTasksList"></div>
+    <div class="modal-actions print-tasks-actions">
+      <button type="button" class="modal-btn modal-btn-primary" id="printTasksPdfBtn" data-i18n="printTasksPdf">📄 PDF</button>
+      <button type="button" class="modal-btn modal-btn-primary" id="printTasksPrinterBtn" data-i18n="printTasksPrinter">🖨 מדפסת</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="wpGroupEditOverlay" hidden style="z-index:42">
+  <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+    <button type="button" class="modal-x-btn" id="wpGroupEditCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <p class="modal-message" id="wpGroupEditTitle"></p>
+    <input type="text" id="wpGroupName" maxlength="60" autocomplete="off" class="wp-hammock-name-input">
+    <div class="wp-group-edit-tools" id="wpGroupEditTools">
+      <button type="button" class="wp-small-btn" id="wpGroupUpBtn" data-i18n="workPlanGroupUp">⬆ למעלה</button>
+      <button type="button" class="wp-small-btn" id="wpGroupDownBtn" data-i18n="workPlanGroupDown">⬇ למטה</button>
+      <button type="button" class="wp-small-btn wp-group-delete" id="wpGroupDeleteBtn" data-i18n="workPlanGroupDelete">🗑 מחיקת הקבוצה</button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn modal-btn-primary" id="wpGroupEditOkBtn" data-i18n="workPlanSave">שמירה</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="wpHammockEditOverlay" hidden style="z-index:42">
+  <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+    <button type="button" class="modal-x-btn" id="wpHammockEditCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <p class="modal-message" id="wpHammockEditTitle"></p>
+    <input type="text" id="wpHammockName" maxlength="60" autocomplete="off" class="wp-hammock-name-input">
+    <div class="wp-hammock-colors" id="wpHammockColors"></div>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn modal-btn-primary" id="wpHammockEditOkBtn" data-i18n="workPlanSave">שמירה</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="workPlanLinkOverlay" hidden>
+  <div class="modal-box has-x cal-editor-box">
+    <button type="button" class="modal-x-btn" id="wpLinkCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <div class="cal-form">
+      <p class="modal-message" data-i18n="workPlanLinkTitle">קשירת פעילויות</p>
+      <p class="wp-link-pair" id="wpLinkPair"></p>
+      <div class="wp-link-types" id="wpLinkTypes"></div>
+      <label data-i18n="workPlanLinkLag">הפרש בימים (מינוס = חפיפה)</label>
+      <input type="number" id="wpLinkLag" min="-365" max="365" value="0">
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="wpLinkSaveBtn" data-i18n="workPlanLinkSave">קשירה</button>
+        <button type="button" class="modal-btn modal-btn-danger" id="wpLinkRemoveBtn" data-i18n="workPlanLinkRemove" hidden>הסרת קשירה</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="sketchTextOverlay" hidden>
+  <div class="modal-box has-x">
+    <button type="button" class="modal-x-btn" id="sketchTextCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <form class="cal-form" id="sketchTextForm">
+      <p class="modal-message" data-i18n="sketchTextTitle">טקסט</p>
+      <input type="text" id="sketchTextInput" maxlength="80" autocomplete="off">
+      <p class="cal-form-note" id="sketchTextHint" data-i18n="sketchDimTextHint" hidden>המידה לפי קנה המידה - אפשר לשנות למספר או מילה אחרים</p>
+      <div class="modal-actions">
+        <button type="submit" class="modal-btn modal-btn-primary" data-i18n="voiceSaveBtn">אישור</button>
+      </div>
+    </form>
+  </div>
+</div>
+<div class="modal-overlay" id="sketchScaleOverlay" hidden>
+  <div class="modal-box has-x">
+    <button type="button" class="modal-x-btn" id="sketchScaleCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <div class="cal-form">
+      <p class="modal-message" data-i18n="sketchScaleTitle">קנה מידה</p>
+      <div class="sk-scale-row">
+        <span data-i18n="sketchScaleSquare">משבצת אחת =</span>
+        <input type="number" id="sketchScalePer" min="0.1" step="any" value="50">
+        <select id="sketchScaleUnit">
+          <option value="cm" data-i18n="sketchUnitCm">ס"מ</option>
+          <option value="m" data-i18n="sketchUnitM">מ'</option>
+        </select>
+      </div>
+      <p class="cal-form-note" data-i18n="sketchScaleNote">קווים ישרים יראו את האורך האמיתי, ומידות יתמלאו לבד.</p>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="sketchScaleSaveBtn" data-i18n="voiceSaveBtn">אישור</button>
+        <button type="button" class="modal-btn" id="sketchScaleOffBtn" data-i18n="sketchScaleOff">בלי קנה מידה</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="scan-screen" id="scanOverlay" hidden>
+  <div class="scan-top">
+    <span class="scan-top-title" data-i18n="scanDocTitle">מסמך סרוק</span>
+    <button type="button" class="scan-top-x" id="scanCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+  </div>
+  <div class="scan-body">
+    <div class="scan-start" id="scanEmpty">
+      <p data-i18n="scanEmpty">צלמו את הדף הראשון</p>
+      <button type="button" class="scan-start-btn" id="scanCaptureBtn"><img src="tasks-photos-icon.webp" alt=""><b data-i18n="scanCaptureBtn">צילום</b></button>
+      <button type="button" class="scan-start-btn alt" id="scanGalleryBtn"><span>🖼</span><b data-i18n="scanGalleryBtn">מהגלריה</b></button>
+    </div>
+    <div class="scan-pages" id="scanPages"></div>
+    <p class="scan-pages-hint" id="scanPagesHint" data-i18n="scanPagesHint">לחיצה על דף – לעריכה · לחיצה ארוכה וגרירה – לשינוי הסדר</p>
+  </div>
+  <div class="scan-save" id="scanSaveBox">
+    <label class="scan-field"><span data-i18n="scanNameLabel">שם</span><input type="text" id="scanName" maxlength="80"></label>
+    <button type="button" class="scan-save-btn" id="scanSaveBtn" disabled><span data-i18n="scanSaveBtn">💾 שמירה כ-PDF</span></button>
+    <div class="scan-more">
+      <button type="button" class="scan-more-btn" id="scanShareBtn" data-i18n="scanShareBtn" disabled>📤 שיתוף</button>
+      <button type="button" class="scan-more-btn" id="scanTextAllBtn" data-i18n="scanTextAllBtn" disabled>📝 טקסט</button>
+      <button type="button" class="scan-more-btn" id="scanOptionsBtn" aria-expanded="false" data-i18n="scanOptionsBtn">⚙ הגדרות</button>
+    </div>
+    <div class="scan-options" id="scanOptions" hidden>
+      <label><span data-i18n="scanQualityLabel">איכות</span>
+        <select id="scanQuality">
+          <option value="small" data-i18n="scanQualitySmall">קובץ קטן</option>
+          <option value="normal" data-i18n="scanQualityNormal" selected>רגילה</option>
+          <option value="high" data-i18n="scanQualityHigh">גבוהה</option>
+        </select></label>
+      <label><span data-i18n="scanPageSizeLabel">גודל דף</span>
+        <select id="scanPageSize">
+          <option value="a4" selected>A4</option>
+          <option value="fit" data-i18n="scanPageSizeFit">כמו הסריקה</option>
+        </select></label>
+      <label><span data-i18n="scanCamModeLabel">צילום</span>
+        <select id="scanCamModeSelect">
+          <option value="phone" data-i18n="scanCamPhone">מצלמת הטלפון + גבולות</option>
+          <option value="google" data-i18n="scanCamGoogle">הסורק של Google</option>
+        </select></label>
+      <label class="cal-form-check"><input type="checkbox" id="scanDocMode" checked><span data-i18n="scanDocMode">תיקון אור וצבעים (בלי צללים)</span></label>
+    </div>
+  </div>
+  <input type="file" accept="image/*" capture="environment" id="scanCameraInput" hidden>
+  <div class="scan-editor" id="scanEditor" hidden>
+    <div class="scan-top">
+      <button type="button" class="scan-top-back" id="scanEditDoneBtn"><span data-i18n="scanBack">→ חזרה</span></button>
+      <span class="scan-top-title" id="scanEditorTitle"></span>
+    </div>
+    <div class="scan-editor-stage" id="scanEditorStage">
+      <canvas id="scanEditorCanvas"></canvas>
+      <svg class="scan-editor-quad" id="scanEditorQuad"><polygon id="scanEditorPoly"></polygon></svg>
+      <div class="scan-handle"></div><div class="scan-handle"></div><div class="scan-handle"></div><div class="scan-handle"></div>
+      <canvas class="scan-loupe" id="scanLoupe" width="120" height="120" hidden></canvas>
+      <div class="scan-editor-count" id="scanEditorCount"></div>
+      <button type="button" class="scan-nav scan-nav-prev" id="scanPrevBtn" aria-label="prev">›</button>
+      <button type="button" class="scan-nav scan-nav-next" id="scanNextBtn" aria-label="next">‹</button>
+    </div>
+    <div class="scan-editor-tools">
+      <div class="scan-editor-bar scan-filters" id="scanEditorFilterBar">
+        <button type="button" class="scan-filter-btn" data-filter="color" data-i18n="scanFilterColor">מקור</button>
+        <button type="button" class="scan-filter-btn" data-filter="doc" data-i18n="scanFilterDoc">מסמך</button>
+        <button type="button" class="scan-filter-btn" data-filter="magic" data-i18n="scanFilterMagic">צבע חכם</button>
+        <button type="button" class="scan-filter-btn" data-filter="bw" data-i18n="scanFilterBw">ש/ל</button>
+        <button type="button" class="scan-editor-small" id="scanFilterAllBtn" data-i18n="scanFilterAll">לכל הדפים</button>
+      </div>
+      <div class="scan-editor-bar" id="scanEditorCropBar" hidden>
+        <span data-i18n="scanCropHint">גרור את הפינות לקצוות הדף</span>
+        <button type="button" class="scan-editor-small" id="scanCropAutoBtn" data-i18n="scanCropAuto">זיהוי אוטומטי</button>
+        <button type="button" class="scan-editor-small" id="scanCropResetBtn" data-i18n="scanCropReset">כל התמונה</button>
+        <button type="button" class="scan-crop-done" id="scanCropDoneBtn" data-i18n-title="scanCropDoneTitle" title="אישור" aria-label="✓">✓</button>
+      </div>
+      <div class="scan-tools">
+        <button type="button" class="scan-tool scan-editor-tab" data-mode="crop"><span>✂️</span><b data-i18n="scanCrop">חיתוך</b></button>
+        <button type="button" class="scan-tool" id="scanRotateRightBtn"><span>⟳</span><b data-i18n="scanRotate">סיבוב</b></button>
+        <button type="button" class="scan-tool" id="scanRetakeBtn"><span><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M4 7h3l1.6-2h6.8L17 7h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z" fill="none" stroke="#5a4632" stroke-width="1.7" stroke-linejoin="round"/><path d="M15.6 12.6a3.6 3.6 0 1 1-1.2-2.9" fill="none" stroke="#b5502c" stroke-width="1.8" stroke-linecap="round"/><path d="M15.9 8.6v2.3h-2.3" fill="none" stroke="#b5502c" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b data-i18n="scanRetake">צילום מחדש</b></button>
+        <button type="button" class="scan-tool" id="scanPageTextBtn"><span>📝</span><b data-i18n="scanPageText">טקסט</b></button>
+        <button type="button" class="scan-tool del" id="scanEditDeleteBtn"><span>🗑</span><b data-i18n="scanDeletePage">מחיקה</b></button>
+      </div>
+    </div>
+  </div>
+  <input type="file" accept="image/*" multiple id="scanGalleryInput" hidden>
+  <div class="scan-live" id="scanLive" hidden>
+    <video id="scanLiveVideo" playsinline muted autoplay></video>
+    <canvas class="scan-live-overlay" id="scanLiveOverlay"></canvas>
+    <div class="scan-live-flash" id="scanLiveFlash"></div>
+    <div class="scan-live-hint" id="scanLiveHint" data-i18n="scanLiveHint">כוונו את המצלמה אל הדף</div>
+    <div class="scan-live-top">
+      <button type="button" class="scan-live-btn" id="scanLiveClose" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">✕</button>
+      <button type="button" class="scan-live-btn scan-live-auto" id="scanLiveAuto" aria-pressed="true"><span data-i18n="scanLiveAuto">צילום אוטומטי</span></button>
+      <button type="button" class="scan-live-btn" id="scanLiveTorch" hidden aria-pressed="false" data-i18n-title="scanLiveTorch" title="פנס">🔦</button>
+    </div>
+    <div class="scan-live-bottom">
+      <button type="button" class="scan-live-thumb" id="scanLiveDone"><canvas id="scanLiveThumb" width="56" height="72"></canvas><span id="scanLiveCount">0</span></button>
+      <button type="button" class="scan-live-shutter" id="scanLiveShutter" data-i18n-title="scanCaptureBtn" title="צילום עמוד"><svg viewBox="0 0 80 80"><circle class="ring" cx="40" cy="40" r="36"/><circle class="core" cx="40" cy="40" r="29"/></svg></button>
+      <button type="button" class="scan-live-btn scan-live-finish" id="scanLiveFinish" data-i18n="scanLiveFinish">סיום</button>
+    </div>
+  </div>
+  <div class="modal-overlay" id="scanTextOverlay" hidden style="z-index:43">
+    <div class="modal-box has-x">
+      <button type="button" class="modal-x-btn" id="scanTextClose" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="scanTextTitle">הטקסט שזוהה</p>
+      <div class="scan-text-progress" id="scanTextProgress"><span id="scanTextProgressMsg" data-i18n="scanTextReading">קורא את הטקסט…</span><progress id="scanTextProgressBar" max="1" value="0"></progress></div>
+      <textarea id="scanTextResult" class="scan-text-result" rows="10" dir="auto" hidden></textarea>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="scanTextCopy" data-i18n="scanTextCopy" disabled>📋 העתקה</button>
+        <button type="button" class="modal-btn" id="scanTextToTasks" data-i18n="scanTextToTasks" disabled>➕ למשימות</button>
+        <button type="button" class="modal-btn" id="scanTextToName" data-i18n="scanTextToName" disabled>שורה ראשונה כשם הקובץ</button>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="diaryCopyOverlay" hidden>
+  <div class="modal-box has-x">
+    <button type="button" class="modal-x-btn" id="diaryCopyCancel" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <form class="cal-form" id="diaryCopyForm">
+      <p class="modal-message" data-i18n="diaryCopyTitle">העתקת יומן קודם</p>
+      <label for="diaryCopyFrom" data-i18n="diaryCopyFrom">מאיזה יומן</label>
+      <select id="diaryCopyFrom"></select>
+      <div class="diary-copy-parts" id="diaryCopyParts"></div>
+      <p class="diary-copy-note" id="diaryCopyNote" hidden></p>
+      <div class="modal-actions">
+        <button type="submit" class="modal-btn modal-btn-primary" id="diaryCopyGo" data-i18n="diaryCopyGo">העתקה ליומן הזה</button>
+      </div>
+    </form>
+  </div>
+</div>
+<div class="modal-overlay" id="shareFilesOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x">
+    <button type="button" class="modal-x-btn" id="shareFilesCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <form class="cal-form" id="shareFilesForm">
+      <p class="modal-message" data-i18n="shareFilesTitle">שמירה בספריית הפרויקט</p>
+      <ul class="share-files-list" id="shareFilesList"></ul>
+      <label data-i18n="shareTaskProject">פרויקט</label>
+      <select id="shareFilesProject"></select>
+      <label data-i18n="shareFilesFolder">תיקייה</label>
+      <select id="shareFilesFolder"></select>
+      <div class="modal-actions">
+        <button type="submit" class="modal-btn modal-btn-primary" id="shareFilesSaveBtn" data-i18n="shareFilesSave">שמירה</button>
+      </div>
+    </form>
+  </div>
+</div>
+<div class="modal-overlay" id="shareTaskOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x cal-editor-box">
+    <button type="button" class="modal-x-btn" id="shareTaskCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <form class="cal-form" id="shareTaskForm">
+      <p class="modal-message" data-i18n="shareTaskTitle">הוספת משימה</p>
+      <textarea id="shareTaskText"></textarea>
+      <label data-i18n="shareTaskProject">פרויקט</label>
+      <select id="shareTaskProject"></select>
+      <label data-i18n="shareTaskDate">תאריך</label>
+      <input type="date" id="shareTaskDate">
+      <div class="modal-actions">
+        <button type="submit" class="modal-btn modal-btn-primary" data-i18n="shareTaskAdd">הוספה</button>
+        <button type="button" class="modal-btn modal-btn-primary" id="shareTaskAssistantBtn" data-i18n="shareTaskAssistant">🤖 לעוזר</button>
+      </div>
+    </form>
+  </div>
+</div>
+<div class="modal-overlay" id="boqDiscountsOverlay" hidden style="z-index:41">
+  <div class="modal-box">
+    <p class="modal-message" data-i18n="boqDiscountsTitle">הנחות כתב הכמויות</p>
+    <p class="boq-discounts-hint" data-i18n="boqDiscountsHint">לחיצה – עריכה · לחיצה ארוכה – מחיקה</p>
+    <div class="move-task-projects boq-discounts-list" id="boqDiscountsList"></div>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn modal-btn-primary" id="boqDiscountsAddBtn" data-i18n="boqAddDiscountNew">＋ הנחה חדשה</button>
+      <button type="button" class="modal-btn modal-btn-no" id="boqDiscountsCloseBtn" data-i18n="closeBtn">סגירה</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="budgetFormOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x cal-editor-box">
+    <button type="button" class="modal-x-btn" id="budgetFormCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <form class="cal-form" id="budgetForm">
+      <p class="modal-message" id="budgetFormTitle"></p>
+      <div class="budget-form-fields" id="budgetFormFields"></div>
+      <datalist id="budgetChapterList"></datalist>
+      <div class="modal-actions">
+        <button type="submit" class="modal-btn modal-btn-primary" data-i18n="voiceSaveBtn">אישור</button>
+        <button type="button" class="modal-btn modal-btn-no" id="budgetFormDeleteBtn" data-i18n="deleteBtn" hidden>מחיקה</button>
+      </div>
+    </form>
+  </div>
+</div>
+<div class="modal-overlay" id="budgetReportOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x cal-editor-box">
+    <button type="button" class="modal-x-btn" id="brCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <form class="cal-form" id="budgetReportForm">
+      <p class="modal-message" data-i18n="brTitle">דוחות</p>
+      <div class="br-kinds">
+        <label class="cal-form-check"><input type="radio" name="brKind" value="pnl" checked><span data-i18n="brPnl">רווח והפסד</span></label>
+        <label class="cal-form-check"><input type="radio" name="brKind" value="expenses"><span data-i18n="brExpenses">הוצאות לפי בחירה</span></label>
+        <label class="cal-form-check"><input type="radio" name="brKind" value="subs"><span data-i18n="brSubs">קבלני משנה – חוזים וחשבונות</span></label>
+        <label class="cal-form-check"><input type="radio" name="brKind" value="cash"><span data-i18n="brCash">תזרים מזומנים</span></label>
+      </div>
+      <div id="brTypesRow">
+        <label data-i18n="brTypes">סוגי הוצאות</label>
+        <div class="br-types" id="brTypes"></div>
+      </div>
+      <label data-i18n="brPeriod">תקופה</label>
+      <select id="brPeriod">
+        <option value="all" data-i18n="brAll">מתחילת הפרויקט</option>
+        <option value="month" data-i18n="brThisMonth">החודש</option>
+        <option value="lastMonth" data-i18n="brLastMonth">החודש הקודם</option>
+        <option value="custom" data-i18n="brCustom">טווח תאריכים</option>
+      </select>
+      <div class="br-dates" id="brDates" hidden>
+        <input type="date" id="brFrom">
+        <input type="date" id="brTo">
+      </div>
+      <div id="brGroupRow">
+        <label data-i18n="brGroupBy">קיבוץ</label>
+        <select id="brGroupBy">
+          <option value="category" data-i18n="brByType">לפי סוג הוצאה</option>
+          <option value="supplier" data-i18n="brBySupplier">לפי ספק / קבלן</option>
+          <option value="item" data-i18n="brByItem">לפי סעיף בכתב הכמויות</option>
+          <option value="month" data-i18n="brByMonth">לפי חודש</option>
+        </select>
+      </div>
+      <div class="modal-actions">
+        <button type="submit" class="modal-btn modal-btn-primary" data-i18n="brPdf">PDF</button>
+        <button type="button" class="modal-btn" id="brExcelBtn" data-i18n="brExcel">אקסל</button>
+      </div>
+    </form>
+  </div>
+</div>
+<input type="file" id="clientBillInput" accept=".pdf,application/pdf,.xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<input type="file" id="budgetCsvInput" accept=".xlsx,.csv,.pdf,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+<div class="modal-overlay" id="sketchShareOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+    <button type="button" class="modal-x-btn" id="sketchShareCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <p class="modal-message" data-i18n="sketchShareHow">איך לשתף את הסקיצה?</p>
+    <div class="move-task-projects">
+      <button type="button" id="sketchShareChatBtn" data-i18n="sketchShareToChat">💬 לצ'אט של הפרויקט</button>
+      <button type="button" id="sketchShareAppsBtn" data-i18n="sketchShareToApps">📤 לאפליקציות אחרות</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="chatSaveFolderOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+    <button type="button" class="modal-x-btn" id="chatSaveFolderCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <p class="modal-message" data-i18n="chatSaveFolderTitle">לאיזו תיקייה בספרייה לשמור?</p>
+    <div class="move-task-projects" id="chatSaveFolderList"></div>
+  </div>
+</div>
+<div class="image-viewer" id="imageViewerOverlay" hidden>
+  <img id="imageViewerImg" alt="">
+  <button type="button" class="image-viewer-back" id="imageViewerBack">&#8594; <span data-i18n="backBtn">חזרה</span></button>
+  <button type="button" class="image-viewer-close" data-i18n-title="cancelBtn" title="סגירה">&#10005;</button>
+</div>
+<div class="modal-overlay" id="calInviteOverlay" hidden style="z-index:41">
+  <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+    <button type="button" class="modal-x-btn" id="calInviteCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <p class="modal-message" data-i18n="calInviteTitle">שיתוף האירוע בלוח השנה של:</p>
+    <p class="modal-submessage" id="calInviteTaskText"></p>
+    <div class="cal-invite-list" id="calInviteList"></div>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn modal-btn-yes" id="calInviteOkBtn" data-i18n="confirmBtn">אישור</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="datePickOverlay" hidden style="z-index:46">
+  <div class="modal-box has-x date-pick-box">
+    <button type="button" class="modal-x-btn" id="datePickCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+    <div class="date-pick-head">
+      <button type="button" class="date-pick-nav" id="datePickPrev">&#8250;</button>
+      <span class="date-pick-title" id="datePickTitle"></span>
+      <button type="button" class="date-pick-nav" id="datePickNext">&#8249;</button>
+    </div>
+    <div class="date-pick-grid" id="datePickGrid"></div>
+    <div class="modal-actions">
+      <button type="button" class="modal-btn modal-btn-primary" id="datePickTodayBtn" data-i18n="todayBtn">היום</button>
+    </div>
+  </div>
+</div>
+<div id="navDebugToast" style="position:fixed;top:0;left:0;right:0;z-index:9999;background:#222;color:#fff;font-size:13px;line-height:1.4;padding:8px 12px;direction:rtl;display:none;white-space:pre-wrap;"></div>
+<div class="app-toast" id="appToast"></div>
+<!-- 🎙 the voice bot (14t-voice-bot.js): over every screen -->
+<button type="button" class="voice-bot-fab" id="voiceBotFab" data-i18n-title="botTitle" title="בוט קולי – לחיצה ומדברים" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+<div class="voice-bot-bubble" id="voiceBotBubble" role="status" aria-live="polite" hidden><button type="button" class="voice-bot-close" id="voiceBotClose" aria-label="סגירה" hidden>✕</button><div class="voice-bot-text" id="voiceBotBubbleText"></div><div class="voice-bot-btns"><button type="button" class="voice-bot-undo" id="voiceBotUndo" data-i18n="undoBtn" hidden>↶ ביטול</button><button type="button" class="voice-bot-undo" id="voiceBotChat" data-i18n="botToChat" hidden>💬 להמשך בשיחה</button><button type="button" class="voice-bot-undo voice-bot-lang" id="voiceBotLang">🌐 עב</button></div></div>
+<div class="undo-toast" id="undoToast" hidden><span id="undoToastText"></span><button type="button" id="undoToastBtn" data-i18n="undoBtn">↶ ביטול</button></div>
+<div class="offline-sync-badge" id="offlineSyncBadge" data-i18n="offlineSyncBadgeMsg" hidden>השינויים נשמרו במכשיר וישמרו בשרת כשיהיה חיבור לאינטרנט</div>
+<div class="splash-screen" id="splashScreen">
+  <img src="tasks-icon-512.png" class="splash-logo" alt="ITASK">
+  <div class="splash-app-name">ITASK</div>
+</div>
+
+<div class="install-bar" id="installBar" hidden>
+  <img src="tasks-icon-192.png" alt="">
+  <span data-i18n="installBarText">התקנת ITASK במחשב – אייקון בשולחן העבודה, בחלון משלה</span>
+  <button type="button" id="installBtn" data-i18n="installBtn">התקנה</button>
+  <button type="button" id="installOffBtn" class="install-off" data-i18n-title="installOff" title="לא עכשיו">✕</button>
+</div>
+<div class="auth-gate" id="authGate">
+  <div class="auth-box">
+    <select id="authLangSelect" class="reminder-select" style="width:100%;margin-bottom:12px;">
+      <option value="he">עברית</option>
+      <option value="en">English</option>
+      <option value="ar">العربية</option>
+      <option value="ru">Русский</option>
+    </select>
+    <h1 class="auth-title">ITASK</h1>
+    <p class="auth-subtitle" data-i18n="authSubtitle">התחברו כדי לראות את המשימות שלכם</p>
+    <form id="authPhoneForm">
+      <div class="phone-input-group">
+        <span class="phone-prefix">972+</span>
+        <input type="tel" id="authPhone" class="phone-number-input" data-i18n-ph="authPhonePlaceholder" placeholder="50-1234567" inputmode="numeric" autocomplete="tel" required>
+      </div>
+      <p class="auth-error" id="authError" hidden></p>
+      <div class="auth-actions">
+        <button type="submit" class="auth-btn auth-btn-primary" id="authSendCodeBtn" data-i18n="authSendCodeBtn">שליחת קוד</button>
+      </div>
+    </form>
+    <form id="authCodeForm" hidden>
+      <p class="auth-subtitle" id="authCodeSentTo"></p>
+      <input type="text" id="authCode" class="auth-input" data-i18n-ph="authCodePlaceholder" placeholder="קוד בן 6 ספרות" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+      <p class="auth-error" id="authCodeError" hidden></p>
+      <div class="auth-actions">
+        <button type="submit" class="auth-btn auth-btn-primary" id="authVerifyCodeBtn" data-i18n="authVerifyCodeBtn">אישור קוד</button>
+        <button type="button" class="auth-btn auth-btn-secondary" id="authChangePhoneBtn" data-i18n="authChangePhoneBtn">שינוי מספר טלפון</button>
+      </div>
+    </form>
+    <div id="recaptchaContainer"></div>
+  </div>
+</div>
+
+<div class="app" id="appRoot" hidden>
+  <div class="app-loading-overlay" id="appLoadingOverlay">
+    <div class="app-loading-text" data-i18n="appLoadingText">טוען...</div>
+  </div>
+  <div class="data-error-overlay" id="dataErrorOverlay" hidden>
+    <div class="data-error-text" data-i18n="dataErrorText">לא הצלחנו לטעון את הנתונים שלך מהשרת. כדי להגן על המידע שלך, העריכה חסומה עד שהחיבור יחזור.</div>
+    <button type="button" class="data-error-retry-btn" id="dataErrorRetryBtn" data-i18n="dataErrorRetryBtn">נסה שוב</button>
+    <div id="dataErrorDebug" style="font-size:11px;opacity:0.6;margin-top:10px;word-break:break-all;direction:ltr;text-align:center;"></div>
+  </div>
+  <div class="notebook">
+    <div class="notebook-head">
+      <span class="notebook-date-wrap">
+        <button type="button" class="cal-app-btn" id="calendarAppBtn" data-i18n-title="calAppName" title="לוח שנה" hidden><span class="cal-live-icon"><img src="tasks-calendar-app-icon-blank.webp" alt=""><span class="cal-live-wd"></span><span class="cal-live-day"></span></span></button>
+        <span class="date-click-area">
+          <span class="notebook-date" id="dateLabel"></span>
+          <input type="date" id="dateInput" class="date-input-overlay" data-i18n-title="dateInputTitle" title="לחצו לבחירת תאריך">
+        </span>
+        <button type="button" class="today-btn" id="todayBtn" data-i18n="todayBtn" hidden>היום</button>
+      </span>
+      <div class="notebook-weekday" id="weekdayLabel"></div>
+      <div class="notebook-app-name"><span class="app-name-i">I</span><span class="app-name-rest">TASK</span><button type="button" class="urgent-dot-btn" id="urgentDotBtn" data-i18n-title="urgentViewTitle" title="משימות דחופות"><span class="urgent-count" id="urgentCount"></span></button></div>
+      <div class="head-right">
+        <button class="menu-btn" id="menuBtn" data-i18n-title="menuBtnTitle" title="תפריט" aria-haspopup="true" aria-expanded="false"><img src="tasks-menu-icon.webp" alt=""></button>
+        <div class="menu-panel" id="menuPanel" hidden>
+          <div class="menu-section" id="accountMenuSection">
+            <div class="menu-label" id="menuUsernameLabel"></div>
+          </div>
+          <div class="menu-section" id="reminderMenuSection">
+            <div class="menu-label" data-i18n="menuLabelReminders">תזכורות משימות</div>
+            <select id="reminderFrequencySelect" class="reminder-select">
+              <option value="" data-i18n="reminderOff">כבוי</option>
+              <option value="1" data-i18n="reminderEvery1">כל דקה</option>
+              <option value="5" data-i18n="reminderEvery5">כל 5 דקות</option>
+              <option value="15" data-i18n="reminderEvery15">כל 15 דקות</option>
+              <option value="30" data-i18n="reminderEvery30">כל 30 דקות</option>
+              <option value="60" data-i18n="reminderEveryHour">כל שעה</option>
+              <option value="120" data-i18n="reminderEvery2Hours">כל שעתיים</option>
+              <option value="240" data-i18n="reminderEvery4Hours">כל 4 שעות</option>
+            </select>
+            <p class="reminder-status" id="reminderStatus" hidden></p>
+          </div>
+          <div class="menu-section" id="floatMenuSection" hidden>
+            <div class="menu-label" data-i18n="floatLabel">הודעה צפה</div>
+            <label class="cal-form-check"><input type="checkbox" id="floatToggle" checked><span data-i18n="floatOn">משימה מפרויקט אחר: כל רבע שעה בין 06:00 ל-18:00, וכל חצי שעה בשאר השעות</span></label>
+            <button type="button" class="float-allow-btn" id="floatAllowBtn" data-i18n="floatAllowBtn" hidden>לאישור "הצגה מעל אפליקציות אחרות"</button>
+          </div>
+          <div class="menu-section" id="bubbleMenuSection" hidden>
+            <div class="menu-label" data-i18n="bubbleLabel">עוזר צף</div>
+            <label class="cal-form-check"><input type="checkbox" id="bubbleToggle"><span data-i18n="bubbleOn">בועה עם הלוגו מעל כל האפליקציות – לחיצה פותחת את העוזר</span></label>
+          </div>
+          <div class="menu-section" id="morningSummaryMenuSection">
+            <div class="menu-label" data-i18n="morningSummaryLabel">סיכום בוקר</div>
+            <label class="cal-form-check"><input type="checkbox" id="morningSummaryToggle" checked><span data-i18n="morningSummaryOn">התראה כל בוקר: מה יש היום</span></label>
+            <label class="cal-form-check morning-time-row"><span data-i18n="morningSummaryAt">בשעה</span> <input type="time" id="morningSummaryTime" value="07:00"></label>
+          </div>
+          <div class="menu-section" id="voiceAiMenuSection" hidden>
+            <div class="menu-label" data-i18n="voiceMenuLabel">פקודה קולית</div>
+            <label class="cal-form-check voice-ai-row"><input type="checkbox" id="voiceAiToggle"><span id="voiceAiStatus"></span></label>
+          </div>
+          <div class="menu-section" id="workPlanNotifMenuSection">
+            <div class="menu-label" data-i18n="workPlanNotifLabel">התראות תוכנית עבודה</div>
+            <label class="cal-form-check"><input type="checkbox" id="wpNotifyLateToggle" checked><span data-i18n="workPlanNotifLate">פעילות באיחור</span></label>
+            <label class="cal-form-check"><input type="checkbox" id="wpNotifyStartToggle" checked><span data-i18n="workPlanNotifStart">פעילות שמתחילה מחר</span></label>
+          </div>
+          <div class="menu-section" id="chatNotifMenuSection">
+            <div class="menu-label" data-i18n="menuLabelChatNotif">התראות הודעות צ'אט</div>
+            <select id="chatNotifSelect" class="reminder-select">
+              <option value="" data-i18n="reminderOff">כבוי</option>
+              <option value="on" data-i18n="chatNotifOn">פעיל</option>
+            </select>
+            <p class="reminder-status" id="chatNotifStatus" hidden></p>
+          </div>
+          <div class="menu-section menu-half">
+            <div class="menu-label" data-i18n="assistantMenuLabel">עוזר</div>
+            <button type="button" id="assistantMenuBtn" data-i18n="assistantMenuBtn">💬 עוזר ITASK (ניסיון)</button>
+            <label class="cal-form-check"><input type="checkbox" id="voiceBotToggle" checked><span data-i18n="botToggle">🎙 כפתור בוט קולי</span></label>
+            <label class="cal-form-field"><span data-i18n="botLangLabel">🌐 שפת הבוט</span> <select id="voiceBotLangSelect"><option value="" data-i18n="botLangAuto">כמו האפליקציה</option><option value="he">עברית</option><option value="ar">العربية</option><option value="en">English</option></select></label>
+            <label class="cal-form-check"><input type="checkbox" id="voiceBotSpeakToggle" checked><span data-i18n="botSpeakToggle">🗣 הבוט עונה בקול (שיחה)</span></label>
+            <label class="cal-form-check"><input type="checkbox" id="voiceBotNaturalToggle" checked><span data-i18n="botNaturalToggle">🎧 קול טבעי (כבוי: הקול של הטלפון)</span></label>
+            <label class="cal-form-check"><input type="checkbox" id="voiceBotBargeToggle"><span data-i18n="botBargeToggle">✋ לקטוע אותו בקול, בלי ללחוץ</span></label>
+            <button type="button" id="voiceEarsCheckBtn" data-i18n="botEarsCheck">🩺 בדיקת שמיעה של הבוט</button>
+          </div>
+          <div class="menu-section menu-half">
+            <div class="menu-label" data-i18n="archiveMenuLabel">פרויקטים</div>
+            <button type="button" id="archiveBtn" data-i18n="archiveMenuBtn">📦 ארכיון פרויקטים שהסתיימו</button>
+          </div>
+          <div class="menu-section menu-half" id="surplusMenuSection">
+            <div class="menu-label" data-i18n="surplusMenuLabel">מחסן</div>
+            <button type="button" id="surplusBtn" class="sp-menu-btn"><img src="tasks-surplus-icon.webp" alt=""><span data-i18n="surplusTitle">עודפים</span></button>
+          </div>
+          <div class="menu-section menu-half" id="teamMenuSection" hidden>
+            <div class="menu-label" data-i18n="teamMenuLabel">משרד ראשי</div>
+            <button type="button" id="teamBtn" data-i18n="teamBtn" hidden>🔐 הרשאות</button>
+            <p class="team-my-roles" id="teamMyRoles" hidden></p>
+          </div>
+          <div class="menu-section menu-half">
+            <div class="menu-label" data-i18n="menuLabelAllProjects">כל הפרויקטים</div>
+            <button id="companyDashboardBtn" data-i18n="companyDashboardBtn">תמונת מצב פרויקטים</button>
+          </div>
+          <div class="menu-section">
+            <div class="menu-label" data-i18n="menuLabelApp">האפליקציה</div>
+            <div class="menu-row2">
+              <button id="shareAppBtn" data-i18n="shareAppBtn">שיתוף קישור להתקנה</button>
+              <button id="addLogoBtn" data-i18n="addLogoBtn">הוספת לוגו</button>
+            </div>
+          </div>
+          <div class="menu-section">
+            <button type="button" id="officeGroupCreateBtn" data-i18n="officeGroupCreateBtn">הקמת קבוצת משרד</button>
+            <button type="button" id="officeGroupManageBtn" data-i18n="officeGroupManageBtn" hidden>ניהול קבוצת המשרד</button>
+            <button type="button" id="headOfficeToggleOnBtn" data-i18n="headOfficeToggleOnBtn" hidden>מעבר למצב משרד ראשי</button>
+            <button type="button" id="headOfficeToggleOffBtn" data-i18n="headOfficeToggleOffBtn" hidden>יציאה ממצב משרד ראשי</button>
+          </div>
+          <div class="menu-section">
+            <div class="menu-label" data-i18n="menuLabelLanguage">שפה</div>
+            <select id="langSelect" class="reminder-select">
+              <option value="he">עברית</option>
+              <option value="en">English</option>
+              <option value="ar">العربية</option>
+              <option value="ru">Русский</option>
+            </select>
+          </div>
+          <div class="menu-copyright">© 2026 Ahmad Juljoly. All rights reserved.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheets-row">
+      <div class="sheets-bars-stack" id="sheetsBarsStack">
+        <div class="sheets-bar" id="sheetsBarPrivate"></div>
+        <div class="sheets-bar" id="sheetsBarShared"></div>
+      </div>
+      <div class="sheets-search-stack">
+        <button type="button" class="menu-btn head-office-icon-btn" id="headOfficeIconBtn" hidden data-i18n-title="headOfficeIconBtnTitle" title="מעבר למצב משרד ראשי">
+          <img src="tasks-head-office-icon.webp" alt="">
+        </button>
+        <div class="sheets-search">
+          <button class="menu-btn" id="searchBtn" data-i18n-title="searchBtnTitle" title="חיפוש משימות" aria-haspopup="true" aria-expanded="false">&#128269;</button>
+          <div class="search-panel" id="searchPanel" hidden>
+            <input type="text" id="searchInput" class="search-input" data-i18n-ph="searchInputPlaceholder" placeholder="חיפוש משימות בכל הפרויקטים..." autocomplete="off">
+            <div class="search-results" id="searchResults"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="home-view home-cover" id="homeView" hidden>
+      <span class="hc-hole" aria-hidden="true"></span>
+      <div class="hc-in">
+        <div class="hc-title hc-emb"><span class="hc-i">I</span>TASK</div>
+        <div class="hc-year hc-emb" id="homeYear"></div>
+        <div class="hc-rule"></div>
+        <div class="home-day hc-emb" id="homeDay"></div>
+        <div class="home-date hc-emb" id="homeDate"></div>
+        <button type="button" class="home-wx hc-emb" id="homeWeather">
+          <span class="home-wx-sign" id="homeWxSign"></span>
+          <span class="home-wx-temp" id="homeWxTemp"></span>
+          <span class="home-wx-text"><span id="homeWxWords"></span><small id="homeWxMore"></small></span>
+        </button>
+        <button type="button" class="home-line hc-emb" id="homeOpenLine"><span class="home-ic home-ic-img"><img src="tasks-icon-192.png" alt=""></span><span class="home-line-text"></span><span class="home-go">‹</span></button>
+        <button type="button" class="home-line home-urgent hc-emb" id="homeUrgentLine"><span class="home-ic"><span class="home-urgent-dot" id="homeUrgentDot"></span></span><span class="home-line-text"></span><span class="home-go">‹</span></button>
+        <button type="button" class="home-line hc-emb" id="homeMeetLine" hidden><span class="home-ic home-ic-img"><span class="cal-live-icon"><img src="tasks-calendar-app-icon-blank.webp" alt=""><span class="cal-live-wd"></span><span class="cal-live-day"></span></span></span><span class="home-line-text"></span><span class="home-go">‹</span></button>
+      </div>
+      <div class="hc-open hc-emb" id="homeOpenHint" data-i18n="homeOpenHint">החלק או לחץ כדי לפתוח את היומן ‹</div>
+    </div>
+    <div class="ruled-body">
+      <div class="sheet-title-wrap" id="sheetTitleWrap">
+        <button type="button" class="toolbox-btn" id="toolboxBtn" data-i18n-title="toolboxTitle" title="ארגז כלים" aria-haspopup="true" aria-expanded="false"><img src="tasks-toolbox.webp" alt=""></button>
+        <div class="toolbox-pop" id="toolboxPop" hidden>
+          <button type="button" class="toolbox-item" id="toolboxPrint"><img src="tasks-print-icon.webp" alt=""><span data-i18n="toolboxPrint">הדפסה</span></button>
+          <button type="button" class="toolbox-item" id="toolboxScan"><img src="tasks-scan-icon.webp" alt=""><span data-i18n="toolboxScan">סורק PDF</span></button>
+          <button type="button" class="toolbox-item" id="toolboxSketch"><img src="tasks-sketch-icon.webp" alt=""><span data-i18n="toolboxSketch">סקיצה</span></button>
+          <button type="button" class="toolbox-item" id="toolboxMeasure"><img src="tasks-measure-icon.webp" alt=""><span data-i18n="toolMeasure">מדידה</span></button>
+          <button type="button" class="toolbox-item" id="toolboxCamera"><img src="tasks-photos-icon.webp" alt=""><span data-i18n="toolCamera">מצלמת אתר</span></button>
+          <button type="button" class="toolbox-item" id="toolboxWeather"><img src="tasks-weather-icon.webp" alt=""><span data-i18n="toolWeather">תחזית לאתר</span></button>
+          <button type="button" class="toolbox-item" id="toolboxRebar"><img src="tasks-rebar-icon.webp" alt=""><span data-i18n="rbTitle">הזמנת ברזל</span></button>
+          <button type="button" class="toolbox-item" id="toolboxDayPlan"><img src="tasks-dayplan-icon.webp" alt=""><span data-i18n="dpTitle">סידור למחר</span></button>
+          <button type="button" class="toolbox-item" id="toolboxDelays"><img src="tasks-delay-icon.svg" alt=""><span data-i18n="dlTitle">עיכובים</span></button>
+          <button type="button" class="toolbox-item" id="toolboxRfi"><img src="tasks-rfi-icon.svg" alt=""><span data-i18n="rfTitle">RFI</span><b class="toolbox-badge" id="toolboxRfiBadge" hidden></b></button>
+          <button type="button" class="toolbox-item" id="toolboxSurplus"><img src="tasks-surplus-icon.webp" alt=""><span data-i18n="surplusTitle">עודפים</span></button>
+          <button type="button" class="toolbox-item" id="toolboxMap"><img src="tasks-map-measure-icon.webp" alt=""><span data-i18n="toolMap">מדידה על מפה</span></button>
+        </div>
+        <button type="button" class="print-tasks-btn" id="printTasksBtn" data-i18n-title="printTasksTitle" title="הדפסת משימות"><img src="tasks-print-icon.webp" alt=""></button>
+        <button type="button" class="sketch-btn" id="sketchBtn" data-i18n-title="sketchTitle" title="סקיצה"><img src="tasks-sketch-icon.webp" alt=""></button>
+        <button type="button" class="completed-tasks-toggle-btn" id="showCompletedTasksBtn" data-i18n="showCompletedTasksBtn">משימות שבוצעו</button>
+        <button type="button" class="completed-tasks-toggle-btn" id="showActiveTasksBtn" data-i18n="showActiveTasksBtn" hidden>משימות לא בוצעו</button>
+        <button type="button" class="done-x-btn" id="doneTasksXBtn" hidden><span class="done-x-mark" id="doneTasksXMark"></span><b class="done-x-count" id="doneTasksXCount"></b></button>
+        <img class="sheet-title-logo" id="sheetTitleLogo" alt="" role="button" tabindex="0" data-i18n-title="changeLogoTitle" title="החלפת לוגו" hidden>
+        <button type="button" class="sheet-title-logo-empty" id="sheetTitleLogoEmpty" data-i18n-title="chooseLogoTitle" title="בחר לוגו" hidden>✕</button>
+        <div class="sheet-title" id="sheetTitle"></div>
+      </div>
+      <ol class="task-list" id="taskList"></ol>
+      <div class="task-reminder-icons-layer" id="taskReminderIconsLayer"></div>
+      <form class="add-row" id="addForm">
+        <span class="row-mark" aria-hidden="true"><svg viewBox="0 0 20 18" xmlns="http://www.w3.org/2000/svg"><path d="M4 3 L16 15 M1.5 3 L6.5 3 M13.5 3 L18.5 3 M1.5 15 L6.5 15 M13.5 15 L18.5 15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/></svg></span>
+        <input type="text" id="taskInput" data-i18n-ph="taskInputPlaceholder" placeholder="חדש..." maxlength="200" required autocomplete="off">
+        <button type="button" class="add-btn voice-btn" id="voiceBtn" data-i18n-title="voiceBtnTitle" title="פקודה קולית" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        <button type="submit" class="add-btn" data-i18n-title="addBtnTitle" title="הוספה"><img src="tasks-plus-icon.webp" alt="+"></button>
+      </form>
+      <div class="empty-state" id="emptyState" style="display:none;">
+        <svg class="empty-state-icon" viewBox="0 0 40 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="7" y="4" width="26" height="32" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M13 14h14M13 20h14M13 26h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span id="emptyStateText" data-i18n="emptyStateToday">אין שורות בפרויקט הזה עדיין</span>
+      </div>
+      <div class="sheet-reports-list" id="sheetReportsList" hidden></div>
+      <div id="diaryView" hidden>
+        <div class="diary-home">
+          <div class="diary-proj">
+            <button type="button" class="diary-proj-logo" id="diaryProjLogo" data-i18n-title="chooseLogoTitle" title="בחר לוגו"></button>
+            <b class="diary-proj-name" id="diaryProjName"></b>
+            <button type="button" class="diary-proj-sketch toolbox-opener" id="diaryProjSketch" data-i18n-title="toolboxTitle" title="ארגז כלים" aria-haspopup="true"><img src="tasks-toolbox.webp" alt=""></button>
+          </div>
+          <!-- the day: yesterday / tomorrow, open or closed, how much is filled, dictation -->
+          <div class="diary-daybar">
+            <button type="button" class="diary-day-arrow" id="diaryPrevDayBtn"></button>
+            <div class="diary-daybar-mid"><span class="diary-day-chip" id="diaryDayChip"></span><span id="diaryDayProgressText"></span><span class="diary-day-bar" hidden><i id="diaryDayBar"></i></span></div>
+            <button type="button" class="diary-day-arrow" id="diaryNextDayBtn"></button>
+            <button type="button" class="diary-dictate" id="diaryDictateBtn" data-i18n-title="diaryDictate" title="הכתב ליומן"><span class="diary-dictate-mic">🎤</span></button>
+          </div>
+          <!-- the day's diary itself, as it's sent (13-meeting-reports-pdf.js), each part filled from right here (11h-diary-home.js) -->
+          <div class="diary-doc">
+            <div class="diary-doc-head">
+              <div class="diary-doc-project" id="diaryDocProject"></div>
+              <div class="diary-day-title" id="diaryDayTitle"></div>
+              <div class="diary-day-sub" id="diaryDaySub"></div>
+              <div class="diary-day-sub" id="diaryDayWeather" hidden></div>
+            </div>
+            <section class="diary-sec">
+              <button type="button" class="diary-row" id="siteLogAttendanceBtn">
+                <img src="tasks-attendance-icon.webp" alt="">
+                <span class="diary-row-text"><b data-i18n="siteLogAttendance"></b><span class="diary-row-sum" data-sum="siteLogAttendanceBtn"></span></span>
+                <span class="diary-row-end" data-end="siteLogAttendanceBtn"></span>
+              </button>
+              <div class="diary-sec-body pdf-doc" data-doc="siteLogAttendanceBtn"></div>
+            </section>
+            <section class="diary-sec">
+              <button type="button" class="diary-row" id="siteLogToolsBtn">
+                <img src="tasks-tools-icon.webp" alt="">
+                <span class="diary-row-text"><b data-i18n="siteLogTools"></b><span class="diary-row-sum" data-sum="siteLogToolsBtn"></span></span>
+                <span class="diary-row-end" data-end="siteLogToolsBtn"></span>
+              </button>
+              <div class="diary-sec-body pdf-doc" data-doc="siteLogToolsBtn"></div>
+            </section>
+            <section class="diary-sec">
+              <button type="button" class="diary-row" id="siteLogContractorsBtn">
+                <img src="tasks-contractors-icon.webp" alt="">
+                <span class="diary-row-text"><b data-i18n="siteLogContractors"></b><span class="diary-row-sum" data-sum="siteLogContractorsBtn"></span></span>
+                <span class="diary-row-end" data-end="siteLogContractorsBtn"></span>
+              </button>
+              <div class="diary-sec-body pdf-doc" data-doc="siteLogContractorsBtn"></div>
+            </section>
+            <section class="diary-sec">
+              <button type="button" class="diary-row" id="siteLogWorksBtn">
+                <img src="tasks-works-icon.webp" alt="">
+                <span class="diary-row-text"><b data-i18n="siteLogWorks"></b><span class="diary-row-sum" data-sum="siteLogWorksBtn"></span></span>
+                <span class="diary-row-end" data-end="siteLogWorksBtn"></span>
+              </button>
+              <div class="diary-sec-body pdf-doc" data-doc="siteLogWorksBtn"></div>
+            </section>
+            <section class="diary-sec">
+              <button type="button" class="diary-row" id="siteLogProcurementBtn">
+                <img src="tasks-procurement-icon.webp" alt="">
+                <span class="diary-row-text"><b data-i18n="siteLogProcurement"></b><span class="diary-row-sum" data-sum="siteLogProcurementBtn"></span></span>
+                <span class="diary-row-end" data-end="siteLogProcurementBtn"></span>
+              </button>
+              <div class="diary-sec-body pdf-doc" data-doc="siteLogProcurementBtn"></div>
+            </section>
+            <section class="diary-sec">
+              <button type="button" class="diary-row" id="siteLogPhotosBtn">
+                <img src="tasks-photos-icon.webp" alt="">
+                <span class="diary-row-text"><b data-i18n="diaryPhotosTile"></b><span class="diary-row-sum" data-sum="siteLogPhotosBtn"></span></span>
+                <span class="diary-row-end" data-end="siteLogPhotosBtn"></span>
+              </button>
+              <div class="diary-sec-body pdf-doc" data-doc="siteLogPhotosBtn"></div>
+            </section>
+            <section class="diary-sec">
+              <button type="button" class="diary-row" id="siteLogPlanBtn">
+                <img src="tasks-work-plan-icon.webp" alt="">
+                <span class="diary-row-text"><b data-i18n="workPlanPlannedVsDone"></b><span class="diary-row-sum" data-sum="siteLogPlanBtn"></span></span>
+                <span class="diary-row-end" data-end="siteLogPlanBtn"></span>
+              </button>
+              <div class="diary-sec-body pdf-doc" data-doc="siteLogPlanBtn"></div>
+            </section>
+          </div>
+        </div>
+        <div class="diary-actions-bar">
+          <span class="diary-action"><button type="button" class="site-log-preview-btn" id="siteLogPreviewBtn" data-i18n-title="siteLogPreviewBtn" title="הצגת יומן">👁</button><small data-i18n="diaryActPreview">הצגה</small></span>
+          <span class="diary-action"><button type="button" class="site-log-copy-btn" id="siteLogCopyBtn" data-i18n-title="diaryCopyTitle" title="העתקת יומן קודם">📋</button><small data-i18n="diaryActCopy">העתקה</small></span>
+          <span class="diary-action"><button type="button" class="site-log-periodic-btn" id="siteLogPeriodicBtn" data-i18n-title="siteLogPeriodicBtn" title="דו&quot;ח יומנים תקופתי">📊</button><small data-i18n="diaryActPeriodic">דו"ח תקופתי</small></span>
+          <span class="diary-action"><button type="button" class="site-log-share-btn" id="siteLogShareGeneralBtn" data-i18n-title="siteLogShareBtn" title="שיתוף יומן" disabled>📤</button><small id="diaryShareCaption"></small></span>
+          <button type="button" class="site-log-close-btn" id="siteLogCloseBtn" data-i18n="siteLogCloseBtn">סגירת יומן</button>
+        </div>
+      </div>
+      <div id="libraryFoldersView" hidden>
+        <button type="button" class="report-share-btn" id="libraryAddFolderBtn" data-i18n-title="libraryAddFolderBtnTitle" title="הוספת תיקייה"><img src="tasks-folder-add-icon.webp" alt="+"></button>
+        <button type="button" class="report-share-btn" id="libraryScanBtn" data-i18n-title="scanBtnTitle" title="סריקת מסמך"><img src="tasks-scan-icon.webp" alt=""></button>
+        <div class="library-grid" id="libraryFoldersGrid"></div>
+      </div>
+      <div id="chatView" hidden>
+        <div class="chat-messages" id="chatMessages"><div class="chat-messages-inner" id="chatMessagesInner"></div></div>
+        <button type="button" class="chat-scroll-bottom-btn" id="chatScrollBottomBtn" data-i18n-title="chatScrollBottomBtnTitle" title="גלילה למטה" hidden>&#8595;</button>
+        <div class="chat-mention-popup" id="chatMentionPopup" hidden></div>
+        <div class="chat-editing-bar" id="chatReplyBar" hidden>
+          <div class="chat-reply-preview">
+            <span class="chat-reply-sender" id="chatReplySender"></span>
+            <span class="chat-reply-text" id="chatReplyText"></span>
+          </div>
+          <button type="button" class="chat-editing-cancel" id="chatReplyCancelBtn" data-i18n-title="chatRecordingCancelTitle" title="ביטול">&#10005;</button>
+        </div>
+        <div class="chat-editing-bar" id="chatEditingBar" hidden>
+          <span class="chat-editing-label" data-i18n="chatEditingLabel">עריכת הודעה</span>
+          <button type="button" class="chat-editing-cancel" id="chatEditingCancelBtn" data-i18n-title="chatRecordingCancelTitle" title="ביטול">&#10005;</button>
+        </div>
+        <form class="add-row" id="chatForm">
+          <button type="button" class="add-btn" id="chatAttachBtn" data-i18n-title="chatAttachBtnTitle" title="צירוף קובץ">&#128206;</button>
+          <button type="button" class="add-btn" id="chatMicBtn" data-i18n-title="chatMicBtnTitle" title="הקלטת הודעה קולית">&#127908;</button>
+          <input type="text" id="chatInput" data-i18n-ph="chatInputPlaceholder" placeholder="הודעה..." maxlength="500" required autocomplete="off">
+          <button type="submit" class="add-btn" data-i18n-title="chatSendBtnTitle" title="שליחה">&#10148;</button>
+          <input type="file" id="chatFileInput" hidden>
+        </form>
+        <div class="chat-recording-bar" id="chatRecordingBar" hidden>
+          <button type="button" class="chat-recording-cancel" id="chatRecordingCancelBtn" data-i18n-title="chatRecordingCancelTitle" title="ביטול">&#128465;</button>
+          <span class="chat-recording-dot" aria-hidden="true"></span>
+          <span class="chat-recording-time" id="chatRecordingTime">0:00</span>
+          <button type="button" class="chat-recording-send" id="chatRecordingSendBtn" data-i18n-title="chatSendBtnTitle" title="שליחה">&#10148;</button>
+        </div>
+      </div>
+    </div>
+    <div class="footer-divider"></div>
+    <div class="notebook-footer" id="notebookFooter">
+      <button type="button" class="tasks-fab" id="tasksFabBtn" data-i18n-title="tasksBtnTitle" title="חזרה למשימות">
+        <img src="tasks-icon-192.png" alt="">
+      </button>
+      <button type="button" class="tasks-fab calendar-fab" id="calendarFabBtn" data-i18n-title="calendarBtnTitle" title="בחירת תאריך">
+        <img src="tasks-calendar-icon.webp" alt="">
+      </button>
+      <button type="button" class="tasks-fab calendar-fab" id="officeReportsBtn" data-i18n-title="officeReportsBtnTitle" title="דוחות מרוכזים" hidden>
+        <img src="tasks-office-reports-icon.webp" alt="">
+      </button>
+      <button type="button" class="tasks-fab calendar-fab" id="officeDataBtn" data-i18n-title="officeDataTitle" title="הזנת נתונים" hidden>
+        <img src="tasks-data-entry-icon.webp" alt="">
+      </button>
+      <button type="button" class="tasks-fab calendar-fab" id="workPlanBtn" data-i18n-title="workPlanTitle" title="תוכנית עבודה">
+        <img src="tasks-work-plan-icon.webp" alt="">
+      </button>
+      <button type="button" class="report-fab" id="reportFabBtn" data-i18n-title="reportsBtnTitle" title="דוחות פגישות וסיורים">
+        <img src="tasks-report-icon.webp" alt="">
+      </button>
+      <button type="button" class="chat-fab" id="chatBtn" data-i18n-title="chatBtnTitle" title="צ'אט הפרויקט" hidden><img src="tasks-chat-icon.webp" alt=""><span class="chat-fab-badge" id="chatFabBadge" hidden>0</span></button>
+      <button type="button" class="library-fab" id="libraryBtn" data-i18n-title="libraryBtnTitle" title="ספריית קבצים">
+        <img src="tasks-library-icon.webp" alt="">
+      </button>
+      <button type="button" class="library-fab" id="budgetFabBtn" data-i18n-title="budgetTile" title="בקרה תקציבית" hidden>
+        <img src="tasks-budget-icon.webp" alt="">
+      </button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="addTypeOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="addTypeCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="addTypeModalMessage">איך להוסיף את השורה?</p>
+      <div class="move-task-mode">
+        <button type="button" id="addTypeTaskBtn" data-i18n="addTypeTaskBtn">משימה</button>
+        <button type="button" id="addTypeNoteBtn" data-i18n="addTypeNoteBtn">מזכרת</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="sheetActionOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="sheetActionCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="sheetActionModalMessage">מה לעשות עם הפרויקט?</p>
+      <div class="move-task-mode">
+        <button type="button" class="danger-btn" id="sheetActionDeleteBtn" data-i18n="deleteBtn">מחיקה</button>
+        <button type="button" id="sheetActionShareBtn" data-i18n="shareBtn">שיתוף</button>
+        <button type="button" id="sheetActionEndBtn" data-i18n="sheetActionEndBtn">הפרויקט הסתיים</button>
+        <button type="button" id="sheetActionReactivateBtn" data-i18n="sheetActionReactivateBtn" hidden>הפעלת הפרויקט</button>
+      </div>
+      <button type="button" class="convert-to-note-btn" id="sheetActionMembersBtn" data-i18n="sheetActionMembersBtn" hidden>ניהול משתתפים</button>
+      <button type="button" class="convert-to-note-btn" id="sheetActionMakeSharedBtn" data-i18n="sheetActionMakeSharedBtn" hidden>הפיכה לפרויקט משותף</button>
+      <button type="button" class="convert-to-note-btn" id="sheetActionOfficeBtn" data-i18n="sheetActionOfficeBtn" hidden>🏢 שיוך לקבוצת משרד</button>
+      <button type="button" class="convert-to-note-btn" id="sheetActionLogoBtn" data-i18n="chooseLogoTitle">בחר לוגו</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="reportActionOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="reportActionCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="reportActionModalMessage">מה לעשות עם הדוח?</p>
+      <div class="move-task-mode">
+        <button type="button" class="danger-btn" id="reportActionDeleteBtn" data-i18n="deleteBtn">מחיקה</button>
+        <button type="button" id="reportActionEditBtn" data-i18n="editReportBtnTitle">עריכת הדוח</button>
+        <button type="button" id="reportActionShareBtn" data-i18n="shareBtn">שיתוף</button>
+      </div>
+      <button type="button" class="convert-to-note-btn" id="reportActionAddTasksBtn" data-i18n="reportActionAddTasksBtn">הוספת המשימות לרשימה</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="reportRowActionOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="reportRowActionCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="reportRowActionModalMessage">מה לעשות עם השורה?</p>
+      <div class="move-task-mode">
+        <button type="button" class="danger-btn" id="reportRowActionDeleteBtn" data-i18n="deleteBtn">מחיקה</button>
+        <button type="button" id="reportRowActionCopyBtn" data-i18n="reportRowActionCopyBtn">העתקה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="libraryBinOverlay" hidden>
+    <div class="modal-box" role="dialog" aria-modal="true">
+      <p class="modal-message" data-i18n="libraryBinTitle">נמחקו לאחרונה</p>
+      <p class="library-bin-note" data-i18n="libraryBinNote">תיקייה שנמחקה נשמרת כאן 30 יום עם כל הקבצים שבה, ואפשר לשחזר אותה.</p>
+      <div class="library-bin-list" id="libraryBinList"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-no" id="libraryBinCloseBtn" data-i18n="closeBtn">סגירה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="libraryFolderActionOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="libraryFolderActionCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="libraryFolderActionModalMessage">מה לעשות עם התיקייה?</p>
+      <div class="move-task-mode">
+        <button type="button" class="danger-btn" id="libraryFolderActionDeleteBtn" data-i18n="deleteBtn">מחיקה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="sketchListOverlay" hidden style="z-index:41">
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="sketchListCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="sketchListTitle">הסקיצות של הפרויקט</p>
+      <div class="sk-list-rows" id="sketchListRows"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="sketchNewBtn" data-i18n="sketchNew">＋ סקיצה חדשה</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="sketchNameOverlay" hidden style="z-index:42">
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="sketchNameCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="sketchRename">שינוי שם</p>
+      <input type="text" id="sketchNameInput" maxlength="60" autocomplete="off" class="wp-hammock-name-input">
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="sketchNameOkBtn" data-i18n="workPlanSave">שמירה</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="sketchAreaChoiceOverlay" hidden style="z-index:41">
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="sketchAreaChoiceCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" id="sketchAreaChoiceTitle"></p>
+      <div class="move-task-projects">
+        <button type="button" id="sketchAreaAllBtn" data-i18n="sketchAreaAll">🗺 כל הסקיצה</button>
+        <button type="button" id="sketchAreaPickBtn" data-i18n="sketchAreaPick">✂ תחימת אזור</button>
+      </div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="sketchLibOverlay" hidden style="z-index:41">
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="sketchLibCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" id="sketchLibTitle">איזה קובץ מהספרייה לשים ברקע?</p>
+      <div class="move-task-projects sk-lib-list" id="sketchLibList"></div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="sketchPdfPageOverlay" hidden style="z-index:41">
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="sketchPdfPageCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="sketchPdfPageTitle">איזה עמוד מהקובץ לשים ברקע?</p>
+      <div class="move-task-projects" id="sketchPdfPageList"></div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="libraryMoveOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="libraryMoveCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="libraryMoveToFolderTitle">לאיזו תיקייה להעביר?</p>
+      <div class="move-task-projects" id="libraryMoveList"></div>
+    </div>
+  </div>
+  <div class="modal-overlay" id="libraryFileActionOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="libraryFileActionCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="libraryFileActionModalMessage">מה לעשות עם הקובץ?</p>
+      <div class="move-task-mode">
+        <button type="button" class="modal-btn modal-btn-primary" id="libraryFileActionShareBtn" data-i18n="shareBtn">שיתוף</button>
+        <button type="button" class="modal-btn modal-btn-primary" id="libraryFileActionMoveBtn" data-i18n="libraryMoveToFolderBtn">📁 העברה לתיקייה</button>
+        <button type="button" class="danger-btn" id="libraryFileActionDeleteBtn" data-i18n="deleteBtn">מחיקה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="confirmOverlay" hidden>
+    <div class="modal-box" role="alertdialog" aria-modal="true">
+      <p class="modal-message" id="confirmMessage"></p>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-yes" id="confirmYesBtn" data-i18n="confirmYesBtn">כן</button>
+        <button type="button" class="modal-btn modal-btn-no" id="confirmNoBtn" data-i18n="confirmNoBtn">לא</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="moveTaskOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="moveTaskCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="moveTaskModalMessage">מה לעשות עם המשימה?</p>
+      <div class="task-menu-icons">
+        <button type="button" class="task-menu-icon" id="moveModeMoveBtn" data-i18n-title="moveModeMoveBtn" title="העברה"><img src="tasks-menu-move-icon.webp" alt=""></button>
+        <button type="button" class="task-menu-icon" id="moveModeCopyBtn" data-i18n-title="moveModeCopyBtn" title="העתקה"><img src="tasks-menu-copy-icon.webp" alt=""></button>
+        <button type="button" class="task-menu-icon" id="shareTaskBtn" data-i18n-title="shareTaskBtn" title="שיתוף"><img src="tasks-menu-share-icon.webp" alt=""></button>
+        <button type="button" class="task-menu-icon" id="taskReminderBtn" data-i18n-title="taskReminderBtn" title="התראה"><img src="tasks-reminder-icon.webp" alt=""></button>
+        <button type="button" class="task-menu-icon" id="taskCalendarReminderBtn" data-i18n-title="calAppName" title="לוח שנה" hidden><span class="cal-live-icon"><img src="tasks-calendar-app-icon-blank.webp" alt=""><span class="cal-live-wd"></span><span class="cal-live-day"></span></span><span class="task-icon-arrow">&#8617;</span></button>
+        <button type="button" class="task-menu-icon" id="taskToPlanBtn" data-i18n-title="workPlanFromTask" title="העברה לתוכנית העבודה" hidden><img src="tasks-work-plan-icon.webp" alt=""><span class="task-icon-arrow">&#8617;</span></button>
+        <button type="button" class="task-menu-icon" id="taskWorkPlanBtn" data-i18n-title="workPlanOpenItem" title="פתיחה בתוכנית העבודה" hidden><img src="tasks-work-plan-icon.webp" alt=""></button>
+        <button type="button" class="task-menu-icon" id="taskChatQuoteBtn" data-i18n-title="taskChatQuoteBtnTitle" title="ציטוט בצ'אט הפרויקט" hidden><img src="tasks-chat-icon.webp" alt=""><span class="task-icon-arrow">&#8617;</span></button>
+      </div>
+      <button type="button" class="convert-to-note-btn" id="removeFromCalendarBtn" data-i18n="removeFromCalendarBtn" hidden>הסרה מלוח השנה</button>
+      <button type="button" class="convert-to-note-btn" id="convertToNoteBtn" data-i18n="convertToNoteBtn" hidden>הפוך למזכרת</button>
+      <button type="button" class="convert-to-note-btn" id="convertToTaskBtn" data-i18n="convertToTaskBtn" hidden>הפוך למשימה</button>
+      <button type="button" class="convert-to-note-btn" id="transferToLogBtn" data-i18n="taskTransferToLogBtn" hidden>העברה ליומן</button>
+      <button type="button" class="convert-to-note-btn" id="removeFromLogBtn" data-i18n="taskRemoveFromLogBtn" hidden>הסרה מהיומן</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="moveTaskProjectsOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="moveTaskProjectsCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" id="moveTaskProjectsTitle" data-i18n="moveTaskProjectsTitle">בחירת פרויקט יעד</p>
+      <div class="move-task-projects" id="moveTaskProjects"></div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="taskReminderOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="taskReminderCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="taskReminderModalMessage">תדירות ההתראה</p>
+      <p class="reminder-status" id="taskReminderCurrentStatus" hidden></p>
+      <div class="move-task-mode">
+        <button type="button" id="taskReminderEvery30Btn" data-i18n="taskReminderEvery30">כל חצי שעה</button>
+        <button type="button" id="taskReminderEvery60Btn" data-i18n="taskReminderEveryHour">כל שעה</button>
+      </div>
+      <button type="button" class="convert-to-note-btn" id="taskReminderTimeToggleBtn" data-i18n="taskReminderSpecificTime">בחר שעה</button>
+      <div class="task-reminder-time-row" id="taskReminderTimeRow" hidden>
+        <input type="date" id="taskReminderDateInput">
+        <input type="time" id="taskReminderTimeInput">
+        <button type="button" id="taskReminderTimeConfirmBtn" data-i18n="confirmBtn">אישור</button>
+      </div>
+      <button type="button" class="convert-to-note-btn danger-text-btn" id="taskReminderOffBtn" data-i18n="taskReminderTurnOff" hidden>כיבוי התראה</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="reportTypeOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="reportTypeCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="reportTypeModalMessage">פגישה או סיור?</p>
+      <div class="move-task-mode">
+        <button type="button" id="reportTypeMeetingBtn" data-i18n="reportTypeMeeting">פגישה</button>
+        <button type="button" id="reportTypeTourBtn" data-i18n="reportTypeTour">סיור</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="report-view" id="officeReportTypeView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="officeReportTypeBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" data-i18n="officeReportsBtnTitle">דוחות מרוכזים</div>
+    </div>
+    <div class="library-grid site-log-categories-grid">
+      <div class="library-item" id="officeReportAttendanceBtn">
+        <div class="library-item-thumb"><img src="tasks-attendance-icon.webp" alt=""></div>
+        <div class="library-item-name" data-i18n="siteLogAttendance">נוכחות</div>
+      </div>
+      <div class="library-item" id="officeReportProcurementBtn">
+        <div class="library-item-thumb"><img src="tasks-procurement-icon.webp" alt=""></div>
+        <div class="library-item-name" data-i18n="siteLogProcurement">רכש</div>
+      </div>
+      <div class="library-item" id="officeReportToolsBtn">
+        <div class="library-item-thumb"><img src="tasks-tools-icon.webp" alt=""></div>
+        <div class="library-item-name" data-i18n="siteLogTools">כלים</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="report-view" id="officeDataView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="officeDataBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" id="officeDataTitle" data-i18n="officeDataTitle">הזנת נתונים</div>
+    </div>
+    <div class="library-grid" id="officeDataFolders"></div>
+    <div class="office-data-list" id="officeDataList" hidden></div>
+  </div>
+
+  <div class="report-view" id="officeReportOptionsView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="officeReportOptionsBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="office-report-head-stack">
+        <span class="notebook-date-wrap office-report-head-date">
+          <span class="date-click-area">
+            <span class="notebook-date" id="officeReportOptionsDateLabel"></span>
+            <input type="date" id="officeReportOptionsDateInput" class="date-input-overlay" data-i18n-title="dateInputTitle" title="לחצו לבחירת תאריך">
+          </span>
+          <button type="button" class="today-btn" id="officeReportOptionsTodayBtn" data-i18n="todayBtn" hidden>היום</button>
+        </span>
+        <div class="report-head-title" id="officeReportOptionsTitle"></div>
+      </div>
+      <span class="report-head-spacer"></span>
+    </div>
+    <div class="site-log-preview-wrap" id="officeReportOptionsPreview"></div>
+    <div class="office-report-options-actions">
+      <button type="button" class="site-log-copy-prev-btn" id="officeReportDailyBtn" data-i18n="officeReportDailyBtn">הפקת דוח יומי</button>
+      <button type="button" class="site-log-copy-prev-btn" id="officeReportMonthlyBtn" data-i18n="officeReportMonthlyBtn">הפקת דוח חודשי</button>
+      <button type="button" class="site-log-copy-prev-btn" id="officeReportCustomBtn" data-i18n="officeReportCustomBtn">הפקת דוח מוגדר</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="officeGroupMembersOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="officeGroupMembersCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="officeGroupNameTitle">שם הקבוצה</p>
+      <input type="text" id="officeGroupNameInput" class="auth-input" maxlength="60" data-i18n-ph="officeGroupNamePlaceholder" placeholder="למשל: משרד ראשי - צפון">
+      <div id="officeGroupMembersList" hidden></div>
+      <button type="button" id="officeGroupMembersPickContactsBtn" hidden></button>
+      <p class="modal-message" data-i18n="officeGroupProjectsTitle">פרויקטים של הקבוצה</p>
+      <div id="officeGroupProjectsList" class="office-group-projects-list"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="officeGroupMembersNextBtn" data-i18n="nextBtn">הבא</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="officeGroupHeadOfficeOverlay" hidden>
+    <div class="modal-box" role="alertdialog" aria-modal="true">
+      <p class="modal-message" data-i18n="officeGroupHeadOfficeTitle">הגדרת משרד ראשי</p>
+      <p class="modal-submessage" data-i18n="officeGroupHeadOfficeHint">השאירו ריק כדי להיות המשרד הראשי של הקבוצה בעצמכם</p>
+      <input type="tel" id="officeGroupHeadOfficeInput" class="auth-input" dir="ltr" data-i18n-ph="headOfficeMemberAddPlaceholder" placeholder="05XXXXXXXX">
+      <button type="button" class="convert-to-note-btn" id="officeGroupHeadOfficePickContactsBtn" data-i18n="sharedProjectPickContactsBtn" hidden>בחירה מאנשי הקשר</button>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="officeGroupHeadOfficeFinishBtn" data-i18n="officeGroupFinishBtn">סיום</button>
+        <button type="button" class="modal-btn modal-btn-no" id="officeGroupHeadOfficeBackBtn" data-i18n="backBtn">חזרה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="officeNameReportOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="officeNameReportCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" id="officeNameReportModalMessage"></p>
+      <div class="modal-submessage" id="officeNameReportNameLabel" data-i18n="officeNameReportNameLabel">שם</div>
+      <input type="text" id="officeNameReportNameInput" class="auth-input" data-i18n-ph="officeNameReportNamePlaceholder" placeholder="שם" maxlength="60">
+      <div class="modal-submessage" id="officeNameReportMonthRow" data-i18n="officeNameReportMonthLabel">חודש</div>
+      <input type="month" id="officeNameReportMonthInput" class="auth-input">
+      <div class="modal-submessage" id="officeNameReportFromRow" data-i18n="siteLogPeriodicFromLabel">מתאריך</div>
+      <input type="date" id="officeNameReportFromInput" class="auth-input">
+      <div class="modal-submessage" id="officeNameReportToRow" data-i18n="siteLogPeriodicToLabel">עד תאריך</div>
+      <input type="date" id="officeNameReportToInput" class="auth-input">
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="officeNameReportGenerateBtn" data-i18n="officeNameReportGenerateBtn">הפקה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="report-view" id="officeReportPreviewView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="officeReportPreviewBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" data-i18n="officeReportsBtnTitle">דוחות מרוכזים</div>
+      <button type="button" class="report-share-btn" id="officeReportPreviewShareBtn" data-i18n-title="shareBtn" title="שיתוף">&#128228;</button>
+    </div>
+    <div class="site-log-preview-wrap" id="officeReportPreviewContent"></div>
+  </div>
+
+  <div class="modal-overlay" id="reportTitleOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="reportTitleCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="reportTitleModalMessage">כותרת</p>
+      <input type="text" id="reportTitleInput" class="auth-input" data-i18n-ph="reportTitlePlaceholder" placeholder="כותרת">
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-yes" id="reportTitleSaveBtn" data-i18n="confirmBtn">אישור</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="reportDateOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="reportDateCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="reportDateModalMessage">תאריך</p>
+      <input type="date" id="reportDateInput" class="auth-input">
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-yes" id="reportDateSaveBtn" data-i18n="confirmBtn">אישור</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="reportParticipantsOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="reportParticipantsCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="reportParticipantsModalMessage">משתתפים</p>
+      <div class="report-participants-list" id="reportParticipantsList"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-yes" id="reportParticipantsSaveBtn" data-i18n="confirmBtn">אישור</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="sharedProjectOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="sharedProjectCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" id="sharedProjectModalMessage" data-i18n="sharedProjectModalMessage">פרויקט משותף חדש</p>
+      <input type="text" id="sharedProjectNameInput" class="auth-input" data-i18n-ph="sharedProjectNamePlaceholder" placeholder="שם הפרויקט" maxlength="40">
+      <p class="modal-submessage" data-i18n="sharedProjectMembersLabel">מספרי טלפון של המשתתפים</p>
+      <button type="button" class="convert-to-note-btn" id="sharedProjectPickContactsBtn" data-i18n="sharedProjectPickContactsBtn" hidden>בחירה מאנשי הקשר</button>
+      <div class="report-participants-list" id="sharedProjectMembersList"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-yes" id="sharedProjectSaveBtn" data-i18n="confirmBtn">אישור</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="projectInviteSendOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="projectInviteSendCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" id="projectInviteSendMessage">שיתוף פרויקט</p>
+      <p class="modal-submessage" data-i18n="sharedProjectMembersLabel">מספרי טלפון של המשתתפים</p>
+      <button type="button" class="convert-to-note-btn" id="projectInvitePickContactsBtn" data-i18n="sharedProjectPickContactsBtn" hidden>בחירה מאנשי הקשר</button>
+      <div class="report-participants-list" id="projectInviteSendList"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-yes" id="projectInviteSendBtn" data-i18n="projectInviteSendBtn">שליחה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="projectInviteReceivedOverlay" hidden>
+    <div class="modal-box" role="alertdialog" aria-modal="true">
+      <p class="modal-message" id="projectInviteReceivedMessage"></p>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-yes" id="projectInviteApproveBtn" data-i18n="confirmYesBtn">כן</button>
+        <button type="button" class="modal-btn modal-btn-no" id="projectInviteDeclineBtn" data-i18n="confirmNoBtn">לא</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="officeGroupInviteReceivedOverlay" hidden>
+    <div class="modal-box" role="alertdialog" aria-modal="true">
+      <p class="modal-message" id="officeGroupInviteReceivedMessage"></p>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-yes" id="officeGroupInviteApproveBtn" data-i18n="confirmYesBtn">כן</button>
+        <button type="button" class="modal-btn modal-btn-no" id="officeGroupInviteDeclineBtn" data-i18n="confirmNoBtn">לא</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="report-view" id="officeGroupManageView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="officeGroupManageBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" data-i18n="officeGroupManageBtn">ניהול קבוצת המשרד</div>
+    </div>
+    <div class="site-log-procurement-wrap">
+      <div id="officeGroupManageList"></div>
+    </div>
+  </div>
+
+
+  <div class="modal-overlay" id="chatMsgActionOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="chatMsgActionCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="chatMsgActionModalMessage">מה לעשות עם ההודעה?</p>
+      <div class="move-task-mode">
+        <button type="button" id="chatMsgCopyBtn" data-i18n="chatMsgCopyBtn">העתקה</button>
+        <button type="button" id="chatMsgToTaskBtn" data-i18n="chatMsgToTaskBtn">הפיכה למשימה</button>
+        <button type="button" id="chatMsgEditBtn" data-i18n="chatMsgEditBtn">עריכה</button>
+        <button type="button" id="chatMsgDeleteBtn" class="danger-btn" data-i18n="chatMsgDeleteBtn">מחיקה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="libraryFolderNameOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="libraryFolderNameCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="libraryNewFolderPrompt">שם התיקייה</p>
+      <input type="text" id="libraryFolderNameInput" class="auth-input" maxlength="30" autocomplete="off">
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="libraryFolderNameOkBtn" data-i18n="libraryFolderCreateBtn">יצירה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sketch-view" id="sketchView" hidden>
+    <div class="sketch-head">
+      <button type="button" class="report-back-btn" id="sketchCloseBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="sketch-title" id="sketchTitle"></div>
+      <button type="button" class="sk-mini" id="sketchUndoBtn" data-i18n-title="sketchUndo" title="ביטול">↶</button>
+      <button type="button" class="sk-mini" id="sketchRedoBtn" data-i18n-title="sketchRedo" title="חזרה">↷</button>
+      <button type="button" class="sk-head-btn sk-print" id="sketchPrintBtn" data-i18n-title="sketchPrint" title="הדפסה"><img src="tasks-print-icon.webp" alt=""></button>
+      <button type="button" class="sk-head-btn" id="sketchShareBtn" data-i18n-title="sketchShare" title="שיתוף">&#128228;</button>
+      <button type="button" class="sk-head-btn sk-save" id="sketchSaveBtn" data-i18n="sketchSave">שמירה</button>
+    </div>
+    <div class="sketch-stage">
+      <canvas id="sketchCanvas"></canvas>
+      <div class="sketch-len-tip" id="sketchLenTip" hidden></div>
+      <div class="sketch-area-bar" id="sketchAreaBar" hidden>
+        <span data-i18n="sketchAreaHint">סמנו את האזור – גררו את הנקודות הצהובות לשינוי</span>
+        <div class="sketch-area-btns">
+          <button type="button" class="sk-head-btn" id="sketchAreaCancelBtn" data-i18n="cancelBtn">ביטול</button>
+          <button type="button" class="sk-head-btn sk-save" id="sketchAreaOkBtn" data-i18n="sketchAreaOk">✓ אישור</button>
+        </div>
+      </div>
+      <button type="button" class="sketch-scale-chip" id="sketchScaleBtn"><span id="sketchScaleLabel"></span></button>
+      <div class="sketch-shapes-menu" id="sketchBgMenu" hidden>
+        <button type="button" class="sk-head-btn" id="sketchBgCameraBtn" data-i18n="sketchBgCamera">📷 צילום</button>
+        <button type="button" class="sk-head-btn" id="sketchImageBtn" data-i18n="sketchBgFile">🖼 תמונה / PDF</button>
+        <button type="button" class="sk-head-btn" id="sketchBgLibraryBtn" data-i18n="sketchBgLibrary">📚 מהספרייה של הפרויקט</button>
+        <button type="button" class="sk-head-btn" id="sketchBgRemoveBtn" data-i18n="sketchBgRemove">🗑 הסרת הרקע</button>
+      </div>
+      <div class="sketch-pick-menu" id="sketchObjMenu" hidden></div>
+      <div class="sketch-pick-menu" id="sketchFillMenu" hidden>
+        <p class="sk-pick-title" data-i18n="sketchFillHint">געו בתוך שטח סגור כדי לצבוע אותו</p>
+        <div class="sk-fill-list"></div>
+      </div>
+      <div class="sketch-shapes-menu" id="sketchShapesMenu" hidden>
+        <button type="button" class="sk-tool" data-tool="wall" data-i18n="sketchWall">▬ קיר</button>
+        <button type="button" class="sk-tool" data-tool="door" data-i18n="sketchDoor">◜ דלת</button>
+        <button type="button" class="sk-tool" data-tool="window" data-i18n="sketchWindow">☰ חלון</button>
+        <button type="button" class="sk-tool" data-tool="stairs" data-i18n="sketchStairs">▤ מדרגות</button>
+        <button type="button" class="sk-tool" data-tool="north" data-i18n="sketchNorth">⬆ צפון</button>
+      </div>
+    </div>
+    <div class="sketch-tools">
+      <div class="sk-row">
+        <button type="button" class="sk-tool" data-tool="pen" data-i18n-title="sketchPen" title="עיפרון">✏️</button>
+        <button type="button" class="sk-tool" data-tool="line" data-i18n-title="sketchLine" title="קו ישר">╱</button>
+        <button type="button" class="sk-tool" data-tool="dim" data-i18n-title="sketchDim" title="מידה">↔</button>
+        <button type="button" class="sk-tool" data-tool="leader" data-i18n-title="sketchLeader" title="חץ עם טקסט">↙︎T</button>
+        <button type="button" class="sk-tool" data-tool="text" data-i18n-title="sketchText" title="טקסט">T</button>
+        <button type="button" class="sk-tool-more" id="sketchShapesBtn" data-i18n-title="sketchShapes" title="צורות">◫</button>
+        <button type="button" class="sk-tool" data-tool="fill" data-i18n-title="sketchFill" title="צביעת שטח">🪣</button>
+        <button type="button" class="sk-tool-more" id="sketchObjBtn" data-i18n-title="sketchObjects" title="אובייקטים">🚜</button>
+        <button type="button" class="sk-tool" data-tool="eraser" data-i18n-title="sketchEraser" title="מחק">⌫</button>
+        <button type="button" class="sk-tool" data-tool="hand" data-i18n-title="sketchHand" title="הזזה">✋</button>
+      </div>
+      <div class="sk-row">
+        <button type="button" class="sk-color" data-color="#1f1f1f" style="--c:#1f1f1f"></button>
+        <button type="button" class="sk-color" data-color="#2e4fb8" style="--c:#2e4fb8"></button>
+        <button type="button" class="sk-color" data-color="#c62828" style="--c:#c62828"></button>
+        <button type="button" class="sk-color" data-color="#2e7d32" style="--c:#2e7d32"></button>
+        <button type="button" class="sk-color" data-color="#c05023" style="--c:#c05023"></button>
+        <span class="sk-sep"></span>
+        <button type="button" class="sk-width" data-width="0"><i style="height:2px"></i></button>
+        <button type="button" class="sk-width" data-width="1"><i style="height:4px"></i></button>
+        <button type="button" class="sk-width" data-width="2"><i style="height:7px"></i></button>
+        <span class="sk-sep"></span>
+        <button type="button" class="sk-mini" id="sketchBgBtn" data-i18n-title="sketchBg" title="תמונת רקע">🖼</button>
+        <button type="button" class="sk-mini" id="sketchSnapBtn" data-i18n-title="sketchSnap" title="הצמדה למשבצות">#</button>
+        <button type="button" class="sk-mini" id="sketchClearBtn" data-i18n-title="sketchClear" title="ניקוי">🗑</button>
+      </div>
+    </div>
+    <input type="file" accept="image/*,application/pdf,.pdf" id="sketchImageInput" hidden>
+    <input type="file" accept="image/*" capture="environment" id="sketchImageCameraInput" hidden>
+  </div>
+
+  <div class="report-view" id="workPlanView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="workPlanBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" id="workPlanTitle"></div>
+      <span class="report-head-spacer"></span>
+    </div>
+    <!-- "+ פעילות": under the last activity (12b-work-plan.js moves it there on every render) -->
+    <button type="button" class="wp-add-btn" id="workPlanAddBtn" data-i18n-title="workPlanAddTitle" title="הוספת פעילות"><img src="tasks-plus-icon.webp" alt="+"></button>
+    <div class="wp-controls">
+      <div class="wp-seg">
+        <button type="button" class="wp-zoom" data-zoom="week" data-i18n="workPlanWeek">שבוע</button>
+        <button type="button" class="wp-zoom" data-zoom="month" data-i18n="workPlanMonth">חודש</button>
+        <button type="button" class="wp-zoom" data-zoom="all" data-i18n="workPlanAll">הכל</button>
+      </div>
+      <button type="button" class="wp-small-btn wp-undo-btn" id="workPlanUndoBtn" data-i18n-title="workPlanUndoTitle" title="ביטול הפעולה האחרונה" disabled>↶</button>
+      <button type="button" class="wp-small-btn" id="workPlanTodayBtn" data-i18n="workPlanToday">היום</button>
+      <button type="button" class="wp-small-btn" id="workPlanPdfBtn">PDF</button>
+      <button type="button" class="wp-small-btn" id="workPlanExcelBtn">Excel</button>
+      <button type="button" class="wp-small-btn" id="workPlanBaselineBtn" data-i18n="workPlanBaseline">📌 קו בסיס</button>
+      <button type="button" class="wp-small-btn" id="workPlanCopyWeekBtn" data-i18n="workPlanCopyWeek" hidden>העתק לשבוע הבא</button>
+    </div>
+    <div class="wp-group-chips" id="wpGroupChips" hidden></div>
+    <div class="wp-nav" id="workPlanNav">
+      <button type="button" class="wp-arrow" id="workPlanPrevBtn" aria-label="prev">&#8250;</button>
+      <span id="workPlanRangeLabel"></span>
+      <button type="button" class="wp-arrow" id="workPlanNextBtn" aria-label="next">&#8249;</button>
+    </div>
+    <div class="wp-late-banner" id="workPlanLateBanner" hidden></div>
+    <div class="wp-chart" id="workPlanChart"></div>
+    <p class="wp-empty" id="workPlanEmpty" data-i18n="workPlanEmpty" hidden>עדיין אין פעילויות. לחץ ➕ כדי להוסיף.</p>
+    <div class="wp-legend">
+      <span><b class="wp-done"></b><span data-i18n="workPlanStatusDone">הושלם</span></span>
+      <span><b class="wp-prog"></b><span data-i18n="workPlanStatusProg">בביצוע</span></span>
+      <span><b class="wp-late-b"></b><span data-i18n="workPlanStatusLate">באיחור</span></span>
+      <span><b class="wp-todo"></b><span data-i18n="workPlanStatusTodo">טרם התחיל</span></span>
+      <span><b class="wp-today-b"></b><span data-i18n="workPlanToday">היום</span></span>
+      <span id="wpLegendBaseline" hidden><b class="wp-base-b"></b><span data-i18n="workPlanBaselineLegend">קו בסיס</span></span>
+    </div>
+  </div>
+
+  <!-- the toolbox's site tools (src/app/14n-site-tools.js) -->
+  <div class="cl-float" id="calcView" hidden>
+    <div class="cl-shell">
+      <div class="cl-grip" id="calcGrip">
+        <span class="cl-grip-bar"></span>
+        <span class="cl-grip-title" data-i18n="clTitle">מחשבון</span>
+        <button type="button" class="cl-close" id="calcBackBtn" data-i18n-title="closeBtn" title="סגירה">&#10005;</button>
+      </div>
+      <div class="cl-body" id="calcBody"></div>
+      <div class="cl-result" id="calcResult" hidden>
+        <div class="cl-result-text" id="calcResultText"></div>
+        <div class="cl-result-acts">
+          <button type="button" id="calcToTask" data-i18n="clToTask">➕ משימה</button>
+          <button type="button" id="calcToDiary" data-i18n="clToDiary">🛒 לרכש</button>
+          <button type="button" id="calcCopy" data-i18n="clCopy">📋 העתקה</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <button type="button" class="cl-fab" id="calcFab" data-i18n-title="clTitle" title="מחשבון" hidden><img src="tasks-calc-icon.webp" alt=""></button>
+
+  <div class="report-view" id="weatherToolView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="weatherToolBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" data-i18n="toolWeather">תחזית לאתר</div>
+    </div>
+    <div class="wt-place" id="weatherToolPlace"></div>
+    <div class="wt-hours" id="weatherToolHours"></div>
+    <div class="wt-days" id="weatherToolDays"></div>
+    <div class="wt-credit">Open-Meteo.com</div>
+  </div>
+
+  <div class="report-view" id="levelToolView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="levelToolBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" data-i18n="toolMeasure">מדידה</div>
+    </div>
+    <div class="lv-tabs">
+      <button type="button" class="lv-tab" data-lv="ar" data-i18n="lvTabAr">מטר במצלמה</button>
+      <button type="button" class="lv-tab" data-lv="slope" data-i18n="lvTabSlope">שיפוע</button>
+      <button type="button" class="lv-tab" data-lv="level" data-i18n="lvTabLevel">פלס</button>
+    </div>
+    <div class="lv-pane" id="lvPaneAr" hidden>
+      <div class="lv-ar-pic">📏</div>
+      <p class="lv-ar-text" id="lvArText"></p>
+      <button type="button" class="site-log-preview-btn" id="lvArStartBtn" data-i18n="lvArStart">פתיחת המצלמה למדידה</button>
+      <div class="lv-ar-results" id="lvArResults"></div>
+    </div>
+    <div class="lv-pane" id="lvPaneSlope" hidden>
+      <div class="lv-slope-hint" id="lvSlopeHint"></div>
+      <div class="lv-slope-arrow" id="lvSlopeArrow">➜</div>
+      <div class="lv-big" id="lvSlopeDeg">0.0°</div>
+      <div class="lv-mid" id="lvSlopePct">0.0%</div>
+      <div class="lv-small" id="lvSlopeMm"></div>
+    </div>
+    <div class="lv-pane" id="lvPaneLevel" hidden>
+      <div class="lv-vial" id="lvVial"><div class="lv-ring"></div><div class="lv-bubble" id="lvBubble"></div></div>
+      <div class="lv-axes"><span id="lvAxisX">0.0°</span><span id="lvAxisY">0.0°</span></div>
+    </div>
+    <div class="lv-foot" id="lvFoot">
+      <button type="button" class="site-log-periodic-btn" id="lvHoldBtn" data-i18n="lvHold">⏸ הקפאה</button>
+      <button type="button" class="site-log-periodic-btn" id="lvZeroBtn" data-i18n="lvZero">איפוס (כיול)</button>
+    </div>
+    <div class="lv-nosensor" id="lvNoSensor" hidden data-i18n="lvNoSensor">אין חיישן הטיה במכשיר הזה - הכלי עובד בטלפון.</div>
+  </div>
+
+  <div class="report-view map-measure-view" id="mapMeasureView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="mapMeasureBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" data-i18n="toolMap">מדידה על מפה</div>
+    </div>
+    <div class="mm-bar">
+      <button type="button" class="mm-mode on" data-mm="line" data-i18n="mmLine">📏 מרחק</button>
+      <button type="button" class="mm-mode" data-mm="area" data-i18n="mmArea">⬠ שטח</button>
+      <button type="button" class="sk-mini" id="mmUndoBtn" title="↶">↶</button>
+      <button type="button" class="sk-mini" id="mmClearBtn" data-i18n-title="mmClear" title="ניקוי">🗑</button>
+      <button type="button" class="sk-mini" id="mmLocateBtn" data-i18n-title="mmLocate" title="המיקום שלי">📍</button>
+    </div>
+    <div class="mm-map" id="mmMap"></div>
+    <div class="mm-result" id="mmResult"></div>
+  </div>
+
+  <!-- 🧱 rebar orders (src/app/14o-rebar-orders.js) -->
+  <div class="report-view" id="delaysView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="delaysBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title sp-head-title"><img src="tasks-delay-icon.svg" alt=""><span data-i18n="dlTitle">עיכובים</span> · <span id="delaysProject"></span></div>
+    </div>
+    <div class="dl-body">
+      <label class="dl-to"><span data-i18n="dlNoticesTo">ההודעות נשלחות אל</span><input type="text" id="delaysTo" autocomplete="off" data-i18n-ph="dlNoticesToPh" placeholder="המזמין / המפקח"></label>
+      <div class="dl-summary" id="delaysSummary"></div>
+      <div class="dl-list" id="delaysList"></div>
+    </div>
+    <div class="dp-actions">
+      <button type="button" class="dp-act" id="delaysFileBtn" data-i18n="dlFileBtn">📄 תיק עיכובים</button>
+      <button type="button" class="dp-act dp-act-main" id="delaysNewBtn" data-i18n="dlNewBtn">+ עיכוב חדש</button>
+    </div>
+    <div class="dp-overlay" id="delayEditOverlay" hidden>
+      <div class="dp-sheet dl-edit">
+        <h3 id="delayEditTitle"></h3>
+        <div class="dl-edit-scroll">
+          <div class="dl-label" data-i18n="dlWhy">מה עיכב?</div>
+          <div class="dl-reasons" id="delayReasons"></div>
+          <textarea id="delayText" rows="2" maxlength="600" data-i18n-ph="dlTextPh" placeholder="מה קרה? (למשל: ממתינים לאישור תוכנית ברזל)"></textarea>
+          <div class="dl-dates">
+            <label><span data-i18n="dlFrom">מתאריך</span><input type="date" id="delayFrom"></label>
+            <label class="dl-ongoing"><input type="checkbox" id="delayOngoing"><span data-i18n="dlOngoing">עדיין נמשך</span></label>
+            <label id="delayToWrap"><span data-i18n="dlTo">עד תאריך</span><input type="date" id="delayTo"></label>
+          </div>
+          <div id="delayActivitiesWrap">
+            <div class="dl-label" data-i18n="dlWhichActivities">אילו פעילויות בתוכנית העבודה זה מעכב?</div>
+            <div class="dl-activities" id="delayActivities"></div>
+          </div>
+          <div class="dl-photo-row">
+            <button type="button" class="dl-act" id="delayPhotoBtn" data-i18n="dlAddPhoto">📷 תמונה</button>
+            <div class="dl-photos" id="delayPhotos"></div>
+          </div>
+        </div>
+        <div class="dl-edit-actions">
+          <button type="button" class="dp-act" id="delayDeleteBtn" data-i18n="dlDelete">🗑 מחיקה</button>
+          <button type="button" class="dp-act" id="delayCancelBtn" data-i18n="dpClosePreview">סגירה</button>
+          <button type="button" class="dp-act dp-act-main" id="delaySaveBtn" data-i18n="dlSave">שמירה</button>
+        </div>
+      </div>
+    </div>
+    <div class="dp-overlay" id="delaysFileOverlay" hidden>
+      <div class="dp-sheet">
+        <h3 data-i18n="dlFileWhich">תיק עיכובים – לאיזו תקופה?</h3>
+        <button type="button" class="dp-pick" data-period="month" data-i18n="dlPeriodMonth">החודש</button>
+        <button type="button" class="dp-pick" data-period="prev" data-i18n="dlPeriodPrev">החודש הקודם</button>
+        <button type="button" class="dp-pick" data-period="all" data-i18n="dlPeriodAll">כל הפרויקט</button>
+        <button type="button" class="dp-act" id="delaysFileCancel" data-i18n="dpClosePreview">סגירה</button>
+      </div>
+    </div>
+  </div>
+  <input type="file" accept="image/*" id="delayPhotoInput" multiple hidden>
+
+  <!-- RFI: questions to the designers, sent and followed up (src/app/14z-rfi.js) -->
+  <div class="report-view" id="rfiView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="rfiBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title sp-head-title"><img src="tasks-rfi-icon.svg" alt=""><span data-i18n="rfTitle">RFI</span> · <span id="rfiProject"></span></div>
+    </div>
+    <div class="dl-body">
+      <div class="rf-summary" id="rfiSummary"></div>
+      <div class="rf-filters" id="rfiFilters">
+        <button type="button" class="rf-filter on" data-filter="open" data-i18n="rfFilterOpen">פתוחים</button>
+        <button type="button" class="rf-filter" data-filter="overdue" data-i18n="rfFilterOverdue">באיחור</button>
+        <button type="button" class="rf-filter" data-filter="answered" data-i18n="rfFilterAnswered">נענו</button>
+        <button type="button" class="rf-filter" data-filter="all" data-i18n="rfFilterAll">הכל</button>
+      </div>
+      <div class="dl-list" id="rfiList"></div>
+    </div>
+    <div class="dp-actions">
+      <button type="button" class="dp-act" id="rfiReportBtn" data-i18n="rfReportBtn">📄 דוח RFI</button>
+      <button type="button" class="dp-act dp-act-main" id="rfiNewBtn" data-i18n="rfNewBtn">+ RFI חדש</button>
+    </div>
+
+    <div class="dp-overlay" id="rfiEditOverlay" hidden>
+      <div class="dp-sheet dl-edit rf-edit">
+        <h3 id="rfiEditTitle"></h3>
+        <div class="dl-edit-scroll">
+          <div class="rf-smart">
+            <textarea id="rfiRaw" rows="3" maxlength="1500" data-i18n-ph="rfRawPh" placeholder="כתבו או הכתיבו חופשי מה לא ברור – והבוט ינסח RFI מקצועי"></textarea>
+            <div class="rf-smart-btns">
+              <button type="button" class="dl-act" id="rfiDictateBtn" data-i18n="rfDictate">🎤 הכתבה</button>
+              <button type="button" class="dl-act rf-ai-btn" id="rfiDraftBtn" data-i18n="rfDraft">✨ ניסוח חכם</button>
+            </div>
+          </div>
+          <div class="dl-label" data-i18n="rfToWho">אל מי?</div>
+          <div class="dl-reasons" id="rfiDisciplines"></div>
+          <input type="text" id="rfiTo" maxlength="120" autocomplete="off" data-i18n-ph="rfToPh" placeholder="שם / משרד (נזכר לפעם הבאה)">
+          <label class="rf-field"><span data-i18n="rfSubject">נושא</span><input type="text" id="rfiSubject" maxlength="140"></label>
+          <label class="rf-field"><span data-i18n="rfQuestion">השאלה</span><textarea id="rfiQuestion" rows="4" maxlength="3000"></textarea></label>
+          <label class="rf-field"><span data-i18n="rfProposal">הפתרון המוצע שלנו (לא חובה)</span><textarea id="rfiProposal" rows="2" maxlength="1500"></textarea></label>
+          <label class="rf-field"><span data-i18n="rfLocation">מיקום / ציר / קומה</span><input type="text" id="rfiLocation" maxlength="140"></label>
+          <div class="dl-dates">
+            <label><span data-i18n="rfDue">תשובה נדרשת עד</span><input type="date" id="rfiDue"></label>
+            <label class="dl-ongoing"><input type="checkbox" id="rfiUrgent"><span data-i18n="rfUrgent">דחוף</span></label>
+            <label class="dl-ongoing"><input type="checkbox" id="rfiHolds"><span data-i18n="rfHolds">מעכב עבודה</span></label>
+          </div>
+          <div id="rfiActivitiesWrap" hidden>
+            <div class="dl-label" data-i18n="rfWhichActivities">אילו פעילויות זה מעכב?</div>
+            <div class="dl-activities" id="rfiActivities"></div>
+          </div>
+          <div class="dl-label" data-i18n="rfPlans">תוכניות ומסמכים מהספרייה</div>
+          <div class="rf-files" id="rfiFiles"></div>
+          <button type="button" class="dl-act" id="rfiAddFileBtn" data-i18n="rfAddFile">📎 צירוף מהספרייה</button>
+          <div class="dl-photo-row">
+            <button type="button" class="dl-act" id="rfiPhotoBtn" data-i18n="dlAddPhoto">📷 תמונה</button>
+            <div class="dl-photos rf-photos" id="rfiPhotos"></div>
+          </div>
+          <div class="rf-photo-hint" id="rfiPhotoHint" data-i18n="rfPhotoHint" hidden>לחיצה על תמונה – סימון עליה במקום שעליו שואלים</div>
+        </div>
+        <div class="dl-edit-actions">
+          <button type="button" class="dp-act" id="rfiDeleteBtn" data-i18n="dlDelete">🗑 מחיקה</button>
+          <button type="button" class="dp-act" id="rfiCancelBtn" data-i18n="dpClosePreview">סגירה</button>
+          <button type="button" class="dp-act dp-act-main" id="rfiSaveBtn" data-i18n="rfSaveAndPreview">שמירה ותצוגה</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dp-overlay" id="rfiFilePickOverlay" hidden>
+      <div class="dp-sheet">
+        <h3 data-i18n="rfAddFile">📎 צירוף מהספרייה</h3>
+        <input type="search" id="rfiFileSearch" data-i18n-ph="rfFileSearch" placeholder="חיפוש קובץ…">
+        <div class="rf-file-pick" id="rfiFilePickList"></div>
+        <button type="button" class="dp-act" id="rfiFilePickClose" data-i18n="dpClosePreview">סגירה</button>
+      </div>
+    </div>
+
+    <div class="dp-overlay" id="rfiAnswerOverlay" hidden>
+      <div class="dp-sheet dl-edit">
+        <h3 id="rfiAnswerTitle"></h3>
+        <div class="dl-edit-scroll">
+          <div class="rf-answer-q" id="rfiAnswerQ"></div>
+          <label class="rf-field"><span data-i18n="rfAnswerText">התשובה שהתקבלה</span><textarea id="rfiAnswerText" rows="5" maxlength="4000"></textarea></label>
+          <label class="rf-field"><span data-i18n="rfAnswerDate">התקבלה בתאריך</span><input type="date" id="rfiAnswerDate"></label>
+          <label class="rf-field"><span data-i18n="rfAnswerBy">מאת</span><input type="text" id="rfiAnswerBy" maxlength="120"></label>
+          <div class="dl-photo-row">
+            <button type="button" class="dl-act" id="rfiAnswerFileBtn" data-i18n="rfAnswerFile">📷 צילום / קובץ התשובה</button>
+            <div class="dl-photos rf-photos" id="rfiAnswerFiles"></div>
+          </div>
+          <label class="dl-ongoing rf-answer-task"><input type="checkbox" id="rfiAnswerTask"><span data-i18n="rfAnswerToTask">התשובה דורשת פעולה – להוסיף משימה</span></label>
+        </div>
+        <div class="dl-edit-actions">
+          <button type="button" class="dp-act" id="rfiAnswerCancel" data-i18n="dpClosePreview">סגירה</button>
+          <button type="button" class="dp-act dp-act-main" id="rfiAnswerSave" data-i18n="rfAnswerSave">שמירת התשובה</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="dp-overlay" id="rfiReportOverlay" hidden>
+      <div class="dp-sheet">
+        <h3 data-i18n="rfReportWhich">דוח RFI – לאיזו תקופה?</h3>
+        <button type="button" class="dp-pick" data-period="month" data-i18n="dlPeriodMonth">החודש</button>
+        <button type="button" class="dp-pick" data-period="prev" data-i18n="dlPeriodPrev">החודש הקודם</button>
+        <button type="button" class="dp-pick" data-period="all" data-i18n="dlPeriodAll">כל הפרויקט</button>
+        <button type="button" class="dp-act" id="rfiReportCancel" data-i18n="dpClosePreview">סגירה</button>
+      </div>
+    </div>
+  </div>
+  <input type="file" accept="image/*" id="rfiPhotoInput" multiple hidden>
+  <input type="file" accept="image/*,application/pdf" id="rfiAnswerInput" multiple hidden>
+  <div class="rf-mark" id="rfiMarkView" hidden>
+    <div class="rf-mark-stage" id="rfiMarkStage"><canvas id="rfiMarkCanvas"></canvas></div>
+    <div class="rf-mark-tools">
+      <div class="rf-mark-row">
+        <button type="button" class="rf-mark-tool on" data-tool="circle" data-i18n="rfMarkCircle">◯ עיגול</button>
+        <button type="button" class="rf-mark-tool" data-tool="arrow" data-i18n="rfMarkArrow">➜ חץ</button>
+        <button type="button" class="rf-mark-tool" data-tool="pen" data-i18n="rfMarkPen">✎ עט</button>
+        <button type="button" class="rf-mark-tool" id="rfiMarkUndo" data-i18n="rfMarkUndo">↶ ביטול</button>
+      </div>
+      <div class="rf-mark-row">
+        <button type="button" class="dp-act" id="rfiMarkDelete" data-i18n="rfPhotoRemove">🗑 הסרת התמונה</button>
+        <button type="button" class="dp-act" id="rfiMarkCancel" data-i18n="dpClosePreview">סגירה</button>
+        <button type="button" class="dp-act dp-act-main" id="rfiMarkDone" data-i18n="rfMarkDone">שמירה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="report-view" id="dayPlanView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="dayPlanBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title sp-head-title"><img src="tasks-dayplan-icon.webp" alt=""><span data-i18n="dpTitle">סידור למחר</span></div>
+      <button type="button" class="report-share-btn" id="dayPlanShareBtn" data-i18n-title="dpShare" title="שיתוף">&#10150;</button>
+    </div>
+    <div class="dp-datebar">
+      <button type="button" class="dp-day-btn" id="dpPrevDay" aria-label="prev">&#8250;</button>
+      <label class="dp-date"><span id="dpDateLabel"></span><input type="date" id="dpDateInput"></label>
+      <button type="button" class="dp-day-btn" id="dpNextDay" aria-label="next">&#8249;</button>
+    </div>
+    <div class="dp-table-wrap" id="dpTableWrap"></div>
+    <div class="dp-actions">
+      <button type="button" class="dp-act dp-undo" id="dpUndoBtn" data-i18n-title="dpUndo" title="ביטול פעולה" aria-label="Undo" disabled>↶</button>
+      <button type="button" class="dp-act" id="dpPdfPreviewBtn" data-i18n="dpPdfPreview">👁 תצוגת PDF</button>
+      <button type="button" class="dp-act dp-act-main" id="dpPdfShareBtn" data-i18n="dpPdfShare">📤 שיתוף PDF</button>
+    </div>
+    <div class="dp-overlay" id="dpPicker" hidden>
+      <div class="dp-sheet">
+        <h3 id="dpPickerTitle">בחר פרויקט</h3>
+        <div class="dp-picker-list" id="dpPickerList"></div>
+        <button type="button" class="dp-act" id="dpPickerCancel" data-i18n="cancelBtn">ביטול</button>
+      </div>
+    </div>
+    <div class="dp-overlay dp-preview" id="dpPreview" hidden>
+      <div class="dp-preview-bar">
+        <button type="button" class="dp-act" id="dpPreviewClose" data-i18n="dpClosePreview">סגירה</button>
+        <button type="button" class="dp-act dp-act-main" id="dpPreviewShare" data-i18n="dpPdfShare">📤 שיתוף PDF</button>
+      </div>
+      <div class="dp-preview-scroll"><div class="dp-preview-page" id="dpPreviewPage"></div></div>
+    </div>
+  </div>
+
+  <div class="report-view" id="surplusView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="surplusBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title sp-head-title"><img src="tasks-surplus-icon.webp" alt=""><span data-i18n="surplusTitle">עודפים</span></div>
+      <span class="report-head-spacer"></span>
+    </div>
+    <div class="sp-tools">
+      <input type="search" id="surplusSearch" class="sp-search" data-i18n-ph="surplusSearchPh" placeholder="חיפוש פריט, מיקום או פרויקט..." autocomplete="off">
+    </div>
+    <p class="sp-hint" id="surplusHint" data-i18n="surplusHint">החומר שנשאר בפרויקטים - כל הצוות רואה, מוסיף ולוקח</p>
+    <div class="sp-list" id="surplusList"></div>
+    <p class="sp-empty" id="surplusEmpty" hidden></p>
+    <button type="button" class="rb-new-btn" id="surplusNewBtn" data-i18n="surplusNew">+ הוספת פריט</button>
+  </div>
+
+  <div class="report-view" id="surplusItemView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="surplusItemBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" id="surplusItemTitle"></div>
+      <button type="button" class="sk-mini" id="surplusDeleteBtn" data-i18n-title="surplusDelete" title="מחיקה">🗑</button>
+    </div>
+    <form class="sp-body" id="surplusForm">
+      <div class="sp-photos" id="surplusPhotos"></div>
+      <div class="sp-photo-btns">
+        <label class="sp-photo-btn"><input type="file" id="surplusCameraInput" accept="image/*" capture="environment" hidden><span data-i18n="surplusCamera">📷 צילום</span></label>
+        <label class="sp-photo-btn"><input type="file" id="surplusGalleryInput" accept="image/*" multiple hidden><span data-i18n="surplusGallery">🖼 מהגלריה</span></label>
+      </div>
+      <label class="rb-f rb-wide"><span data-i18n="surplusName">פריט</span><input type="text" id="surplusName" maxlength="120" autocomplete="off" data-i18n-ph="surplusNamePh" placeholder="למשל: ברזל 12 מ&quot;מ, בלוקים 20"></label>
+      <div class="sp-row">
+        <label class="rb-f"><span data-i18n="surplusQty">כמות</span><input type="number" id="surplusQty" inputmode="decimal" step="any" min="0"></label>
+        <label class="rb-f"><span data-i18n="surplusUnit">יחידה</span><select id="surplusUnit"></select></label>
+      </div>
+      <div class="sp-row">
+        <label class="rb-f"><span data-i18n="surplusLocation">איפה</span><select id="surplusLocation"></select></label>
+        <label class="rb-f"><span data-i18n="surplusLocationNote">פירוט</span><input type="text" id="surplusLocationNote" maxlength="80" autocomplete="off" data-i18n-ph="surplusLocationNotePh" placeholder="איזה מחסן / אצל מי / באיזה אתר"></label>
+      </div>
+      <div class="sp-row">
+        <label class="rb-f"><span data-i18n="surplusCondition">מצב</span><select id="surplusCondition"></select></label>
+        <label class="rb-f"><span data-i18n="surplusFrom">נשאר מפרויקט</span><input type="text" id="surplusFrom" maxlength="80" list="surplusProjectNames" autocomplete="off"></label>
+      </div>
+      <datalist id="surplusProjectNames"></datalist>
+      <label class="rb-f rb-wide"><span data-i18n="surplusNote">הערה</span><textarea id="surplusNote" rows="2" maxlength="500"></textarea></label>
+      <p class="sp-meta" id="surplusMeta"></p>
+      <div class="sp-history" id="surplusHistory"></div>
+      <div class="sp-take" id="surplusTakeBox" hidden>
+        <div class="sp-row">
+          <label class="rb-f"><span data-i18n="surplusTakeQty">כמה לוקח</span><input type="number" id="surplusTakeQty" inputmode="decimal" step="any" min="0"></label>
+          <label class="rb-f"><span data-i18n="surplusTakeTo">לאיזה פרויקט</span><input type="text" id="surplusTakeTo" maxlength="80" list="surplusProjectNames" autocomplete="off"></label>
+        </div>
+        <button type="button" class="rb-btn rb-primary" id="surplusTakeConfirmBtn" data-i18n="surplusTakeConfirm">אישור לקיחה</button>
+      </div>
+      <p class="team-error" id="surplusError" hidden></p>
+    </form>
+    <div class="rb-bar">
+      <button type="button" class="rb-btn" id="surplusTakeBtn" data-i18n="surplusTake">✋ אני לוקח</button>
+      <button type="button" class="rb-btn rb-primary" id="surplusSaveBtn" data-i18n="surplusSave">שמירה</button>
+    </div>
+  </div>
+
+  <div class="report-view" id="rebarListView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="rebarListBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" data-i18n="rbTitle">הזמנת ברזל</div>
+    </div>
+    <div class="rb-list" id="rebarList"></div>
+    <button type="button" class="rb-new-btn" id="rebarNewBtn" data-i18n="rbNew">+ הזמנה חדשה</button>
+  </div>
+
+  <div class="report-view" id="rebarOrderView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="rebarOrderBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" id="rebarOrderTitle"></div>
+      <button type="button" class="sk-mini" id="rebarDeleteBtn" data-i18n-title="rbDelete" title="מחיקה">🗑</button>
+    </div>
+    <div class="rb-body" id="rebarBody">
+      <div class="rb-info">
+        <label class="rb-f"><span data-i18n="rbEditDate">תאריך הטופס</span><input type="date" id="rbEditDate"></label>
+        <label class="rb-f"><span data-i18n="rbProject">פרויקט</span><input type="text" id="rbProjectName" readonly tabindex="-1"></label>
+        <label class="rb-f rb-wide"><span data-i18n="rbSupplier">ספק</span><input type="text" id="rbSupplier" autocomplete="off"></label>
+        <label class="rb-f rb-wide"><span data-i18n="rbDelivery">אספקה</span><span class="rb-when"><input type="date" id="rbDate"><input type="time" id="rbTime"></span></label>
+        <label class="rb-f rb-wide"><span data-i18n="rbElement">אלמנט / מיקום</span><input type="text" id="rbElement" autocomplete="off"></label>
+      </div>
+      <table class="rb-table">
+        <colgroup><col class="rb-c-no"><col><col class="rb-c-dia"><col class="rb-c-len"><col class="rb-c-kgm"><col class="rb-c-units"><col class="rb-c-tot"></colgroup>
+        <thead><tr><th data-i18n="rbColNo">מס׳</th><th data-i18n="rbColSketch">סקיצה</th><th data-i18n="rbColDia">קוטר</th><th data-i18n="rbColLen">אורך (מ׳)</th><th data-i18n="rbColKgm">ק״ג למ׳</th><th data-i18n="rbColUnits">יח׳</th><th data-i18n="rbColTotal">סה״כ (ק״ג)</th></tr></thead>
+        <tbody id="rbRows"></tbody>
+        <tbody><tr class="rb-add"><td colspan="7"><button type="button" id="rbAddRowBtn" data-i18n="rbAddRow">+ שורה</button></td></tr></tbody>
+        <tfoot><tr class="rb-sum"><td colspan="5" data-i18n="rbSum">סה״כ</td><td id="rbSumUnits"></td><td id="rbSumKg"></td></tr></tfoot>
+      </table>
+      <div class="rb-hint" data-i18n="rbHint">לחיצה ארוכה על שורה - מחיקה</div>
+      <div class="rb-bydia" id="rbByDia"></div>
+      <label class="rb-f rb-notes"><span data-i18n="rbNotes">הערות לספק</span><textarea id="rbNotes" rows="2"></textarea></label>
+    </div>
+    <div class="rb-bar">
+      <button type="button" class="rb-btn" id="rbPrintBtn"><img src="tasks-print-icon.webp" alt=""><span data-i18n="rbPrint">הדפסה</span></button>
+      <button type="button" class="rb-btn rb-primary" id="rbShareBtn" data-i18n="rbShare">שיתוף</button>
+    </div>
+  </div>
+
+  <div class="rb-sheet-overlay" id="rbShapeOverlay" hidden>
+    <div class="rb-sheet">
+      <h3 id="rbShapeTitle"></h3>
+      <div class="rb-shapes" id="rbShapes"></div>
+      <div class="rb-preview"><canvas id="rbShapePreview" width="560" height="240"></canvas></div>
+      <div class="rb-draw-tools" id="rbDrawTools" hidden><span data-i18n="rbDrawHint">ציירו את המוט באצבע</span><button type="button" class="sk-mini" id="rbDrawClearBtn">🗑</button></div>
+      <div class="rb-dims" id="rbDims"></div>
+      <div class="rb-calc" id="rbShapeCalc"></div>
+      <div class="rb-sheet-btns">
+        <button type="button" class="rb-btn" id="rbShapeCancelBtn" data-i18n="cancelBtn">ביטול</button>
+        <button type="button" class="rb-btn rb-primary" id="rbShapeOkBtn" data-i18n="rbOk">אישור</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="rb-sheet-overlay" id="rbDiaOverlay" hidden>
+    <div class="rb-sheet">
+      <h3 id="rbDiaTitle"></h3>
+      <div class="rb-dias" id="rbDias"></div>
+      <div class="rb-calc" data-i18n="rbDiaHint">המשקל למ׳ מתמלא לבד לפי הקוטר</div>
+    </div>
+  </div>
+
+  <input type="file" accept="image/*" capture="environment" id="toolboxCameraInput" hidden>
+
+  <div class="report-view" id="diaryPhotosView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="diaryPhotosBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" id="diaryPhotosTitle"></div>
+    </div>
+    <div class="diary-photos-weather" id="diaryPhotosWeather" hidden></div>
+    <div class="diary-photos-actions" id="diaryPhotosActions">
+      <button type="button" class="site-log-preview-btn" id="diaryPhotosCameraBtn" data-i18n="diaryPhotosCamera">📷 צילום</button>
+      <button type="button" class="site-log-periodic-btn" id="diaryPhotosGalleryBtn" data-i18n="diaryPhotosGallery">🖼 מהגלריה</button>
+    </div>
+    <div class="library-grid diary-photos-grid" id="diaryPhotosGrid"></div>
+    <input type="file" accept="image/*" capture="environment" id="diaryPhotosCameraInput" hidden>
+    <input type="file" accept="image/*" multiple id="diaryPhotosGalleryInput" hidden>
+  </div>
+  <div class="modal-overlay" id="diaryPlaceOverlay" hidden style="z-index:41">
+    <div class="modal-box" role="alertdialog" aria-modal="true">
+      <p class="modal-message" data-i18n="diaryPlaceAsk">באיזה יישוב האתר? (בשביל מזג האוויר על התמונות)</p>
+      <input type="text" id="diaryPlaceInput" maxlength="60" autocomplete="off" class="wp-hammock-name-input">
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-no" id="diaryPlaceSkipBtn" data-i18n="diaryPlaceSkip">בלי מזג אוויר</button>
+        <button type="button" class="modal-btn modal-btn-primary" id="diaryPlaceOkBtn" data-i18n="workPlanSave">שמירה</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="report-view morning-view" id="morningView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="morningBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title">
+        <div data-i18n="morningReportTitle">דו"ח כללי</div>
+        <div class="site-log-header-project" id="morningDate"></div>
+      </div>
+    </div>
+    <div class="morning-body" id="morningBody"></div>
+  </div>
+
+  <div class="report-view morning-view" id="urgentView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="urgentBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title">
+        <div id="urgentViewTitleEl" data-i18n="urgentViewTitle">משימות דחופות</div>
+        <div class="site-log-header-project" data-i18n="urgentViewSub">מכל הפרויקטים</div>
+      </div>
+    </div>
+    <div class="morning-body" id="urgentBody"></div>
+  </div>
+
+  <div class="report-view assistant-view" id="assistantView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="assistantBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title">
+        <div data-i18n="assistantTitle">עוזר ITASK</div>
+        <div class="site-log-header-project" data-i18n="assistantSubtitle">ניסיון · כתבו או הקליטו מה קרה באתר</div>
+      </div>
+    </div>
+    <div class="assistant-body" id="assistantBody"></div>
+    <form class="assistant-form" id="assistantForm" autocomplete="off">
+      <button type="button" class="assistant-mic" id="assistantMicBtn" data-i18n-title="voiceBtnTitle" title="פקודה קולית">🎤</button>
+      <input type="text" id="assistantInput" data-i18n-ph="assistantPlaceholder" placeholder="מה קרה היום באתר?">
+      <button type="submit" class="assistant-send" data-i18n-title="chatSendBtnTitle" title="שליחה">&#10148;</button>
+    </form>
+  </div>
+
+  <div class="report-view budget-view" id="budgetView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="budgetBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title">
+        <div class="site-log-header-project" id="budgetProjectName"></div>
+        <div data-i18n="budgetTile">בקרה תקציבית</div>
+      </div>
+    </div>
+    <div class="budget-body" id="budgetBody"></div>
+  </div>
+
+  <div class="report-view team-view" id="teamView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="teamBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" data-i18n="teamTitle">הרשאות</div>
+    </div>
+    <div class="team-body">
+      <section class="team-section">
+        <h3 data-i18n="teamEngineers">מהנדסים</h3>
+        <p class="team-hint" data-i18n="teamEngineersHint">רואים ועורכים את הנתונים הכספיים של הפרויקטים</p>
+        <div class="team-list" id="teamEngineerList"></div>
+        <div class="team-add" data-role="engineer"></div>
+      </section>
+      <section class="team-section">
+        <h3 data-i18n="teamSiteManagers">מנהלי עבודה</h3>
+        <p class="team-hint" data-i18n="teamSiteManagersHint">בלי גישה לנתונים הכספיים</p>
+        <div class="team-list" id="teamSiteManagerList"></div>
+        <div class="team-add" data-role="site_manager"></div>
+      </section>
+      <p class="team-error" id="teamError" hidden></p>
+    </div>
+  </div>
+
+  <div class="report-view" id="libraryView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="libraryBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" id="libraryHeadTitle"></div>
+      <button type="button" class="report-share-btn" id="libraryAddSubfolderBtn" data-i18n-title="libraryAddFolderBtnTitle" title="הוספת תיקייה"><img src="tasks-folder-add-icon.webp" alt="+"></button>
+      <button type="button" class="report-share-btn" id="libraryAddBtn" data-i18n-title="libraryAddBtnTitle" title="הוספת קובץ"><img src="tasks-plus-icon.webp" alt="+"></button>
+    </div>
+    <div class="pl-bar" id="planLearnBar" hidden><span id="planLearnText"></span><button type="button" class="pl-bar-btn" id="planLearnBtn" hidden></button></div>
+    <div class="library-grid" id="libraryGrid"></div>
+    <input type="file" id="libraryFileInput" multiple hidden>
+  </div>
+
+  <div class="report-view" id="reportView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="reportBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" id="reportHeadTitle"></div>
+      <button type="button" class="report-share-btn" id="reportByRespBtn" data-i18n-title="reportByRespTitle" title="שליחה לפי אחראי">&#128119;</button>
+      <button type="button" class="report-share-btn" id="reportEditBtn" data-i18n-title="editReportBtnTitle" title="עריכת הדוח">&#9998;</button>
+      <button type="button" class="report-share-btn" id="reportSaveBtn" data-i18n-title="saveBtnTitle" title="שמירת קובץ">&#128190;</button>
+      <button type="button" class="report-share-btn" id="reportShareBtn" data-i18n-title="shareBtn" title="שיתוף">&#128228;</button>
+    </div>
+    <div class="report-meta" id="reportMeta"></div>
+    <div class="report-table-wrap">
+      <table class="report-table">
+        <thead>
+          <tr>
+            <th data-i18n="reportColNum">מס'</th>
+            <th data-i18n="reportColTask">משימה</th>
+            <th data-i18n="reportColResponsible">באחריות</th>
+            <th data-i18n="reportColDue">עד</th>
+            <th data-i18n="reportColStatus">סטטוס</th>
+            <th data-i18n="reportColPriority">עדיפות</th>
+            <th data-i18n="reportColLocation" class="report-col-location">מיקום</th>
+            <th data-i18n="reportColImage">תמונה</th>
+          </tr>
+        </thead>
+        <tbody id="reportTableBody"></tbody>
+      </table>
+    </div>
+    <button type="button" class="report-close-btn" id="reportCloseBtn" data-i18n="reportCloseBtn">סגירת הדוח</button>
+  </div>
+
+  <!-- a tour report's row on its plan (13b-report-plans.js): the plan, its
+       rows' numbered pins; a tap marks this row's place -->
+  <div class="report-view report-plan-view" id="reportPlanView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="reportPlanBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" id="reportPlanTitle"></div>
+      <button type="button" class="report-share-btn" id="reportPlanRemoveBtn" data-i18n-title="reportPlanRemove" title="הסרת המיקום">&#128465;</button>
+    </div>
+    <div class="report-plan-bar">
+      <span class="report-plan-name" id="reportPlanName"></span>
+      <button type="button" class="report-plan-switch" id="reportPlanSwitchBtn" data-i18n="reportPlanSwitch">החלפת תוכנית</button>
+    </div>
+    <div class="report-plan-stage" id="reportPlanStage">
+      <div class="report-plan-inner" id="reportPlanInner"><img id="reportPlanImg" alt=""></div>
+    </div>
+    <div class="report-plan-hint" id="reportPlanHint"></div>
+  </div>
+  <div class="modal-overlay" id="reportPlanPickOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="reportPlanPickCloseBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="reportPlanPickTitle">איזו תוכנית?</p>
+      <div class="move-task-projects" id="reportPlanPickList"></div>
+      <div class="move-task-projects">
+        <button type="button" id="reportPlanFromLibraryBtn" data-i18n="reportPlanFromLibrary">📚 מהספרייה</button>
+        <button type="button" id="reportPlanFromCameraBtn" data-i18n="reportPlanFromCamera">📷 צילום</button>
+        <button type="button" id="reportPlanFromFileBtn" data-i18n="reportPlanFromFile">🖼 תמונה או PDF מהמכשיר</button>
+      </div>
+      <input type="file" id="reportPlanCameraInput" accept="image/*" capture="environment" hidden>
+      <input type="file" id="reportPlanFileInput" accept="image/*,application/pdf,.pdf" hidden>
+    </div>
+  </div>
+  <div class="modal-overlay" id="reportByRespOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="reportByRespCloseBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="reportByRespTitle">שליחה לפי אחראי</p>
+      <div class="report-by-resp-list" id="reportByRespList"></div>
+      <label class="report-by-resp-open"><input type="checkbox" id="reportByRespOpenOnly" checked> <span data-i18n="reportByRespOpenOnly">רק מה שלא בוצע</span></label>
+    </div>
+  </div>
+  <div class="modal-overlay" id="reportCarryOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="reportCarryCloseBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="reportCarryTitle">להעתיק מהסיור הקודם?</p>
+      <div class="modal-submessage" id="reportCarrySub"></div>
+      <div class="report-carry-list" id="reportCarryList"></div>
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="reportCarryCopyBtn" data-i18n="reportCarryCopy">העתקה לסיור החדש</button>
+        <button type="button" class="modal-btn" id="reportCarrySkipBtn" data-i18n="reportCarrySkip">סיור ריק</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Diary (יומן) category icons - moved inline into the main tasks page's
+       ruled-body (see #diaryView there) instead of a separate full-screen
+       view, so it sits on the same lined-paper background and needs no
+       back button of its own - switching away goes through the footer
+       icons like everything else on the main page. -->
+  <div class="modal-overlay" id="siteLogPeriodicRangeOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="siteLogPeriodicCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="siteLogPeriodicRangeTitle">הפקת דו"ח יומנים תקופתי</p>
+      <div class="modal-submessage" data-i18n="siteLogPeriodicFromLabel">מתאריך</div>
+      <input type="date" id="siteLogPeriodicFromInput" class="auth-input">
+      <div class="modal-submessage" data-i18n="siteLogPeriodicToLabel">עד תאריך</div>
+      <input type="date" id="siteLogPeriodicToInput" class="auth-input">
+      <div class="modal-actions">
+        <button type="button" class="modal-btn modal-btn-primary" id="siteLogPeriodicGenerateBtn" data-i18n="siteLogPeriodicGenerateBtn">הפקת דו"ח</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="report-view" id="siteLogPreviewView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="siteLogPreviewBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" data-i18n="siteLogPreviewBtn">הצגת יומן</div>
+    </div>
+    <div class="site-log-preview-wrap" id="siteLogPreviewContent"></div>
+  </div>
+
+  <div class="report-view" id="siteLogAttendanceView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="siteLogAttendanceBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title">
+        <div class="site-log-header-project" id="siteLogAttendanceProjectName"></div>
+        <div data-i18n="siteLogAttendance">נוכחות</div>
+      </div>
+      <button type="button" class="report-share-btn" id="siteLogAttendanceShareBtn" data-i18n-title="shareBtn" title="שיתוף">&#128228;</button>
+    </div>
+    <div class="site-log-attendance-wrap">
+      <div class="site-log-attendance-columns" id="siteLogAttendanceColumns"></div>
+    </div>
+    <div class="site-log-bottom-btns">
+      <button type="button" class="site-log-copy-prev-btn" id="siteLogAttendanceCopyPrevBtn" data-i18n="siteLogCopyPrevBtn">העתקת יומן קודם</button>
+      <button type="button" class="site-log-copy-prev-btn" id="siteLogAttendanceOrderBtn" data-i18n="siteLogAttendanceOrderBtn">שגר דוח נוכחות</button>
+    </div>
+  </div>
+
+  <div class="report-view" id="siteLogToolsView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="siteLogToolsBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title">
+        <div class="site-log-header-project" id="siteLogToolsProjectName"></div>
+        <div data-i18n="siteLogTools">כלים</div>
+      </div>
+      <button type="button" class="report-share-btn" id="siteLogToolsShareBtn" data-i18n-title="shareBtn" title="שיתוף">&#128228;</button>
+    </div>
+    <div class="site-log-attendance-wrap">
+      <div class="site-log-attendance-columns" id="siteLogToolsColumns"></div>
+    </div>
+    <div class="site-log-bottom-btns">
+      <button type="button" class="site-log-copy-prev-btn" id="siteLogToolsCopyPrevBtn" data-i18n="siteLogCopyPrevBtn">העתקת יומן קודם</button>
+      <button type="button" class="site-log-copy-prev-btn" id="siteLogToolsOrderBtn" data-i18n="siteLogToolsOrderBtn">שגר דוח כלים</button>
+    </div>
+  </div>
+
+  <div class="report-view" id="siteLogPlanView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="siteLogPlanBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title">
+        <div class="site-log-header-project" id="siteLogPlanProjectName"></div>
+        <div data-i18n="workPlanPlannedVsDone">מתוכנן מול ביצוע</div>
+      </div>
+    </div>
+    <div class="site-log-list-wrap">
+      <div class="wp-diary-list" id="siteLogPlanList"></div>
+    </div>
+  </div>
+  <div class="report-view" id="siteLogContractorsView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="siteLogContractorsBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title">
+        <div class="site-log-header-project" id="siteLogContractorsProjectName"></div>
+        <div data-i18n="siteLogContractors">קבלנים</div>
+      </div>
+    </div>
+    <div class="site-log-list-wrap">
+      <div class="site-log-list" id="siteLogContractorsList"></div>
+    </div>
+    <button type="button" class="site-log-copy-prev-btn" id="siteLogContractorsCopyPrevBtn" data-i18n="siteLogCopyPrevBtn">העתקת יומן קודם</button>
+  </div>
+
+  <div class="report-view" id="siteLogWorksView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="siteLogWorksBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title">
+        <div class="site-log-header-project" id="siteLogWorksProjectName"></div>
+        <div data-i18n="siteLogWorks">עבודות</div>
+      </div>
+    </div>
+    <div class="site-log-list-wrap">
+      <div class="site-log-list" id="siteLogWorksList"></div>
+    </div>
+    <button type="button" class="site-log-copy-prev-btn" id="siteLogWorksCopyPrevBtn" data-i18n="siteLogCopyPrevBtn">העתקת יומן קודם</button>
+    <input type="file" id="siteLogWorksFileInput" multiple hidden>
+    <input type="file" accept="image/*" capture="environment" id="siteLogWorksCameraInput" hidden>
+  </div>
+
+  <div class="report-view" id="siteLogProcurementView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="siteLogProcurementBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title">
+        <div class="site-log-header-project" id="siteLogProcurementProjectName"></div>
+        <div data-i18n="siteLogProcurement">רכש</div>
+      </div>
+      <button type="button" class="report-share-btn" id="siteLogProcurementShareBtn" data-i18n-title="shareBtn" title="שיתוף">&#128228;</button>
+    </div>
+    <div class="site-log-procurement-wrap">
+      <div class="site-log-procurement-header">
+        <span data-i18n="siteLogColItem">פריט</span>
+        <span data-i18n="siteLogColQuantity">כמות</span>
+        <span data-i18n="siteLogColSupplier">ספק</span>
+        <span></span>
+      </div>
+      <div id="siteLogProcurementRows"></div>
+    </div>
+    <button type="button" class="site-log-copy-prev-btn" id="siteLogProcurementOrderBtn" data-i18n="siteLogProcurementOrderBtn">שגר הזמנת רכש</button>
+  </div>
+
+  <div class="report-view" id="officeProcurementView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="officeProcurementBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="office-report-head-stack">
+        <span class="notebook-date-wrap office-report-head-date">
+          <span class="date-click-area">
+            <span class="notebook-date" id="officeProcurementDateLabel"></span>
+            <input type="date" id="officeProcurementDateInput" class="date-input-overlay" data-i18n-title="dateInputTitle" title="לחצו לבחירת תאריך">
+          </span>
+          <button type="button" class="today-btn" id="officeProcurementTodayBtn" data-i18n="todayBtn" hidden>היום</button>
+        </span>
+        <div class="report-head-title" data-i18n="siteLogProcurement">רכש</div>
+      </div>
+      <span class="report-head-spacer"></span>
+    </div>
+    <div class="site-log-procurement-wrap">
+      <div id="officeProcurementList"></div>
+    </div>
+    <div class="office-report-options-actions">
+      <button type="button" class="site-log-copy-prev-btn" id="officeProcurementDailyBtn" data-i18n="officeReportDailyBtn">הפקת דוח יומי</button>
+      <button type="button" class="site-log-copy-prev-btn" id="officeProcurementMonthlyBtn" data-i18n="officeReportMonthlyBtn">הפקת דוח חודשי</button>
+      <button type="button" class="site-log-copy-prev-btn" id="officeProcurementCustomBtn" data-i18n="officeReportCustomBtn">הפקת דוח מוגדר</button>
+    </div>
+  </div>
+
+
+  <div class="report-view" id="companyDashboardView" hidden>
+    <div class="report-head">
+      <button type="button" class="report-back-btn" id="companyDashboardBackBtn" data-i18n-title="backBtn" title="חזרה">&#8594;</button>
+      <div class="report-head-title" data-i18n="companyDashboardTitle">תמונת מצב פרויקטים</div>
+    </div>
+    <div class="company-dashboard-wrap">
+      <div class="company-dashboard-list" id="companyDashboardList"></div>
+    </div>
+  </div>
+
+  <input type="file" accept="image/*" capture="environment" id="reportImageCameraInput" style="display:none">
+  <input type="file" accept="image/*" id="reportImageGalleryInput" style="display:none">
+  <input type="file" accept="image/*" id="logoFileInput" style="display:none">
+
+  <div class="modal-overlay" id="logoPickerOverlay" hidden>
+    <div class="modal-box has-x" role="alertdialog" aria-modal="true">
+      <button type="button" class="modal-x-btn" id="logoPickerCancelBtn" data-i18n-title="closeBtn" title="סגירה" aria-label="סגירה">&#10005;</button>
+      <p class="modal-message" data-i18n="chooseLogoTitle">בחר לוגו</p>
+      <div class="logo-picker-grid" id="logoPickerGrid"></div>
+    </div>
+  </div>
+
+</div>
+
+<script src="tasks-app.js?v=6d2b406463"></script>
+</body>
+</html>

@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#b0502e">
+<title>ITASK · סידור עבודה</title>
+<link rel="icon" href="tasks-icon-192.png">
+<!--
+  📲 The team lead's page: opened from a link sent out of the day plan
+  (סידור למחר) - no app, no sign-in. It shows the project, the day, the
+  team's own line and the day's works, the manager to call and the way to
+  the site, and takes the answer: coming / not coming / done, with a note.
+  It reaches only its own link, by the token in the address, through the
+  crew_link_get / crew_link_answer functions (supabase/sql/crew_links.sql).
+-->
+<style>
+  :root { --paper:#faf6ee; --ink:#2b2a27; --muted:#7b746a; --accent:#b0502e; --frame:#d9c8a6; --ok:#2f7d4a; --bad:#b23a3a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--paper); color: var(--ink);
+    font-family: "Assistant", "Segoe UI", Arial, sans-serif; font-size: 17px; }
+  body { padding: 18px 16px 40px; max-width: 520px; margin: 0 auto; }
+  .top { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .top img { width: 38px; height: 38px; border-radius: 10px; }
+  .brand { font-weight: 700; letter-spacing: .5px; color: var(--accent); }
+  .lang { margin-inline-start: auto; border: 1px solid var(--frame); background: #fff; border-radius: 999px;
+    padding: 6px 14px; font: inherit; font-size: 15px; color: var(--ink); }
+  h1 { font-size: 24px; margin: 4px 0 2px; }
+  .date { color: var(--muted); font-size: 18px; margin-bottom: 16px; }
+  .box { background: #fff; border: 1.5px solid var(--frame); border-radius: 16px; padding: 14px 16px; margin-bottom: 14px; }
+  .label { color: var(--muted); font-size: 14px; margin-bottom: 4px; }
+  .mine { font-size: 21px; font-weight: 700; white-space: pre-wrap; }
+  ul { margin: 4px 0 0; padding-inline-start: 22px; }
+  li { margin: 4px 0; white-space: pre-wrap; }
+  .links { display: flex; gap: 10px; flex-wrap: wrap; }
+  .links a { flex: 1 1 140px; text-align: center; text-decoration: none; color: var(--ink); background: #fff;
+    border: 1.5px solid var(--frame); border-radius: 14px; padding: 12px 8px; font-weight: 600; }
+  .answers { display: grid; gap: 10px; margin-top: 6px; }
+  .answers button { font: inherit; font-size: 19px; font-weight: 700; border-radius: 14px; padding: 14px 10px;
+    border: 2px solid var(--frame); background: #fff; color: var(--ink); }
+  .answers button.on[data-status="coming"], .answers button.on[data-status="done"] { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .answers button.on[data-status="not_coming"] { background: var(--bad); border-color: var(--bad); color: #fff; }
+  textarea { width: 100%; font: inherit; border: 1.5px solid var(--frame); border-radius: 12px; padding: 10px; min-height: 70px; background: #fff; }
+  .state { margin-top: 10px; font-weight: 600; min-height: 1.3em; }
+  .state.ok { color: var(--ok); }
+  .state.err { color: var(--bad); }
+  .center { text-align: center; color: var(--muted); margin-top: 60px; font-size: 19px; }
+  .foot { text-align: center; color: var(--muted); font-size: 13px; margin-top: 24px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <img src="tasks-icon-192.png" alt="">
+    <span class="brand">ITASK</span>
+    <button type="button" class="lang" id="langBtn">العربية</button>
+  </div>
+  <div id="loading" class="center" data-t="loading"></div>
+  <div id="missing" class="center" hidden data-t="missing"></div>
+  <main id="main" hidden>
+    <h1 id="project"></h1>
+    <div class="date" id="date"></div>
+    <div class="box">
+      <div class="label" data-t="yours"></div>
+      <div class="mine" id="line"></div>
+    </div>
+    <div class="box" id="worksBox" hidden>
+      <div class="label" data-t="works"></div>
+      <ul id="works"></ul>
+    </div>
+    <div class="links" id="links" hidden>
+      <a id="callLink" hidden></a>
+      <a id="wazeLink" target="_blank" rel="noopener" hidden></a>
+    </div>
+    <div class="box" style="margin-top:14px">
+      <div class="label" data-t="answer"></div>
+      <div class="answers">
+        <button type="button" data-status="coming" data-t="coming"></button>
+        <button type="button" data-status="not_coming" data-t="notComing"></button>
+        <button type="button" data-status="done" data-t="done"></button>
+      </div>
+      <div class="label" style="margin-top:12px" data-t="note"></div>
+      <textarea id="note" maxlength="300"></textarea>
+      <div class="state" id="state"></div>
+    </div>
+  </main>
+  <div class="foot" data-t="foot"></div>
+
+<script src="vendor/supabase-js-2.118.0.js"></script>
+<script>
+(function () {
+  var SUPABASE_URL = "https://oqvqrqhtywcqdnftaovk.supabase.co";
+  var SUPABASE_KEY = "sb_publishable_K6dRlzpWSRV7O-Dy_C8ypA_Yep2P3x7";
+  var T = {
+    he: {
+      loading: "טוען…", missing: "הקישור לא נמצא או שבוטל.", yours: "הצוות שלך", works: "העבודות באתר באותו יום",
+      answer: "עדכון למנהל העבודה", coming: "✅ מגיעים", notComing: "❌ לא מגיעים", done: "🏁 סיימנו",
+      note: "הערה (לא חובה)", call: "📞 התקשר ל{name}", callNo: "📞 התקשר למנהל העבודה", waze: "🚗 ניווט לאתר",
+      sent: "✓ נשלח למנהל העבודה", sentAt: "העדכון האחרון: {s} · {t}", err: "לא נשלח – בדוק חיבור ונסה שוב",
+      foot: "נשלח מ־ITASK · אין צורך להתקין אפליקציה", lang: "العربية",
+      days: ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"], day: "יום {d}, {date}",
+      st: { coming: "מגיעים", not_coming: "לא מגיעים", done: "סיימנו" }
+    },
+    ar: {
+      loading: "جارٍ التحميل…", missing: "الرابط غير موجود أو تم إلغاؤه.", yours: "طاقمك", works: "الأعمال في الموقع في هذا اليوم",
+      answer: "تحديث لمدير العمل", coming: "✅ قادمون", notComing: "❌ لن نأتي", done: "🏁 أنهينا",
+      note: "ملاحظة (اختياري)", call: "📞 اتصل بـ{name}", callNo: "📞 اتصل بمدير العمل", waze: "🚗 الملاحة إلى الموقع",
+      sent: "✓ أُرسل إلى مدير العمل", sentAt: "آخر تحديث: {s} · {t}", err: "لم يُرسل – تحقق من الاتصال وحاول مرة أخرى",
+      foot: "أُرسل من ITASK · لا حاجة لتثبيت تطبيق", lang: "עברית",
+      days: ["الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"], day: "يوم {d}، {date}",
+      st: { coming: "قادمون", not_coming: "لن نأتي", done: "أنهينا" }
+    }
+  };
+  var lang = "he";
+  try { lang = localStorage.getItem("itask-crew-lang") || (/^ar\b/.test(navigator.language || "") ? "ar" : "he"); } catch (e) {}
+  if (!T[lang]) lang = "he";
+  var token = new URLSearchParams(location.search).get("t") || "";
+  var view = null, busy = false;
+  var $ = function (id) { return document.getElementById(id); };
+  var client = window.supabase && window.supabase.createClient
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
+    : null;
+
+  function t(k) { return T[lang][k]; }
+  function fullDate(iso) {
+    var p = String(iso || "").split("-");
+    if (p.length !== 3) return iso || "";
+    var d = new Date(+p[0], +p[1] - 1, +p[2]);
+    return t("day").replace("{d}", t("days")[d.getDay()]).replace("{date}", p[2] + "/" + p[1] + "/" + p[0]);
+  }
+  function time(at) {
+    var d = new Date(at);
+    return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0") + " " +
+      String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
+  }
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll("[data-t]").forEach(function (el) { el.textContent = t(el.getAttribute("data-t")); });
+    $("langBtn").textContent = t("lang");
+    if (view) render();
+  }
+  function render() {
+    var v = view;
+    $("project").textContent = v.project_name || "";
+    $("date").textContent = fullDate(v.plan_date);
+    $("line").textContent = v.line_text || "";
+    var works = (v.works || []).filter(function (w) { return w && String(w).trim(); });
+    $("worksBox").hidden = !works.length;
+    $("works").innerHTML = "";
+    works.forEach(function (w) { var li = document.createElement("li"); li.textContent = w; $("works").appendChild(li); });
+    var phone = String(v.manager_phone || "").replace(/[^\d+]/g, "");
+    $("callLink").hidden = !phone;
+    if (phone) {
+      $("callLink").href = "tel:" + phone;
+      $("callLink").textContent = v.manager_name ? t("call").replace("{name}", v.manager_name) : t("callNo");
+    }
+    var place = v.place;
+    var hasPlace = place && isFinite(place.lat) && isFinite(place.lon);
+    $("wazeLink").hidden = !hasPlace;
+    if (hasPlace) {
+      $("wazeLink").href = "https://waze.com/ul?ll=" + place.lat + "," + place.lon + "&navigate=yes";
+      $("wazeLink").textContent = t("waze");
+    }
+    $("links").hidden = !phone && !hasPlace;
+    document.querySelectorAll(".answers button").forEach(function (b) {
+      b.classList.toggle("on", b.getAttribute("data-status") === v.status);
+    });
+    if (document.activeElement !== $("note")) $("note").value = v.note || "";
+    var st = $("state");
+    st.className = "state";
+    st.textContent = v.status && v.answered_at ? t("sentAt").replace("{s}", t("st")[v.status] || v.status).replace("{t}", time(v.answered_at)) : "";
+  }
+  function show(id) {
+    ["loading", "missing", "main"].forEach(function (x) { $(x).hidden = x !== id; });
+  }
+  function load() {
+    if (!client || token.length < 16) { show("missing"); return; }
+    client.rpc("crew_link_get", { p_token: token }).then(function (res) {
+      if (res.error || !res.data) { show("missing"); return; }
+      view = res.data;
+      show("main");
+      render();
+    }, function () { show("missing"); });
+  }
+  function answer(status) {
+    if (busy || !view) return;
+    busy = true;
+    var st = $("state");
+    client.rpc("crew_link_answer", { p_token: token, p_status: status, p_note: $("note").value.trim() }).then(function (res) {
+      busy = false;
+      if (res.error || !res.data) { st.className = "state err"; st.textContent = t("err"); return; }
+      view = res.data;
+      $("note").blur();
+      render();
+      st.className = "state ok";
+      st.textContent = t("sent") + " · " + st.textContent;
+    }, function () { busy = false; st.className = "state err"; st.textContent = t("err"); });
+  }
+  document.querySelectorAll(".answers button").forEach(function (b) {
+    b.addEventListener("click", function () { answer(b.getAttribute("data-status")); });
+  });
+  $("langBtn").addEventListener("click", function () {
+    lang = lang === "he" ? "ar" : "he";
+    try { localStorage.setItem("itask-crew-lang", lang); } catch (e) {}
+    applyLang();
+  });
+  applyLang();
+  load();
+})();
+</script>
+</body>
+</html>
