@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.gadajuljuly.itask",
+      "sha256_cert_fingerprints": [
+        "FF:D2:ED:9F:9A:C9:24:62:B0:41:2F:C2:34:2D:6D:CC:E4:79:3E:2D:49:09:9C:D3:5B:1E:97:42:1C:DE:BB:AC"
+      ]
+    }
+  }
+]
